@@ -21,6 +21,9 @@ Virtex VU19P & 4,085,760 & 16.85$\times$ & 8,171,520 & 16.85$\times$ & 3,840 & 2
 
 In many streaming accelerators, the window generation stage consumes a significant portion of on-chip storage \cite{Kumar2022ResourcesPowerEfficientFPGA}, limiting the memory available for other datapath components. Reducing this overhead enables the same hardware to accommodate deeper pipelines, larger data tiles, or additional parallel processing stages, resulting in higher overall throughput and improved resource utilization.
 
-This paper introduces a scalable window generator architecture that produces multiple overlapping windows per cycle from a streaming input source while maintaining near-constant on-chip memory usage. The proposed design employs a hybrid data streaming scheme to minimize on-chip memory overhead. It adapts dynamically to varying window dimensions and degrees of parallelism at runtime, enabling a synthesise-once and configure-later paradigm. By decoupling throughput scaling from on-chip memory capacity, the architecture removes a key bottleneck in streaming spatial accelerators. As a result, the same hardware configuration can efficiently process significantly larger input sizes at high computational throughput without requiring proportional increases in on-chip storage. 
+This paper introduces a scalable window generator that produces multiple overlapping windows per cycle while keeping on-chip \emph{BRAM block} usage nearly constant as parallelism grows.
+A hybrid column--row streaming scheme improves BRAM packing relative to conventional wide row buffers.
+The design supports a synthesize-once, configure-later paradigm: maxima are fixed at synthesis, while active kernel size and slice width are set at runtime.
+By decoupling high-$P$ throughput from BRAM-block growth, the architecture removes a key bottleneck in streaming spatial accelerators and frees on-chip memory for deeper pipelines, larger tiles, or additional stages. 
 
 \input{overview}
