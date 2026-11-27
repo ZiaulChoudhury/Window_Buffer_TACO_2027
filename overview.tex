@@ -6,73 +6,76 @@
 \end{figure*}
 
 \section{Hybrid Column--Row Streaming}
-A spatial accelerator processes $K \times K$ windows over 2D slices of a tensor while receiving $P$ elements per cycle from off-chip memory. Efficient generation of $P$ computation windows per cycle under this bandwidth constraint critically depends on the streaming and buffering strategy employed inside the accelerator. Traditional schemes use either row-major or column-major streaming. Row-major streams horizontal strips of $P$ elements across multiple columns per cycle, while column-major streams vertical strips of $P$ elements across multiple rows. Both approaches require buffering $K-1$ full rows or columns with a buffer word width of $P \times d$ bits, where $d$ is the bit-width of a tensor element, because the previous $K-1$ neighbouring rows or columns must be retained to complete each $K \times K$ window as new elements arrive. These wide, shallow buffers lead to poor BRAM packing and high on-chip memory consumption, especially as $P$ grows large.
+A spatial accelerator processes $K \times K$ windows over 2D slices of a tensor while receiving $P$ elements per cycle from off-chip memory. Efficient generation of $P$ computation windows per cycle under this bandwidth constraint critically depends on the streaming and buffering strategy employed inside the accelerator. Traditional schemes use either row-major or column-major streaming. Row-major streams horizontal strips of $P$ elements across multiple columns per cycle, while column-major streams vertical strips of $P$ elements across multiple rows. Stitt-style row-major generators keep $K$ full-row FIFOs with word width $P \times d$ bits, where $d$ is the element bit-width, so that $K$ rows are resident to form each $K \times K$ window as new pixels arrive~\cite{stitt2018window}. These wide, shallow buffers lead to poor BRAM packing and high on-chip memory consumption, especially as $P$ grows large.
 
-To address this, we propose a hybrid column--row traversal scheme. It fetches $P$-wide column strips but does so in horizontal sweeps across the slice. Unlike conventional methods that buffer the entire $P$-wide strip, the hybrid approach stores only the small vertical overlap required between consecutive windows. This makes the buffers much narrower, significantly improving BRAM packing and reducing memory cost. At the same time, throughput remains unaffected, as non-overlapping data is streamed directly from off-chip memory and immediately consumed by processing elements.
+To address this, we propose a hybrid column--row traversal scheme. It streams \emph{column strips of height $P$} in horizontal sweeps across the slice (left to right). Rather than buffering full rows of width proportional to $P$, the design stores only a vertical context of $(K-1)$ elements \emph{per column}, across all $I_c$ columns of the slice. This yields a much narrower BRAM word and better packing, while steady-state throughput stays $P$ windows per cycle: newly streamed elements are consumed immediately and only the overlap is retained.
 
-A key aspect of the approach is the way windows are generated spatially. In every cycle, the accelerator produces $P$ windows in parallel that are vertically aligned in the $Y$ direction, forming a parallel bunch of windows. As the traversal continues, these vertical bunches are emitted one after another while moving horizontally in the $X$ direction, so the computation effectively sweeps across the slice from left to right. This idea---vertical stacks of windows being formed in parallel, and then advanced horizontally---captures how the hybrid scheme exploits both spatial directions simultaneously.
+In every cycle, the accelerator produces $P$ windows that are vertically aligned in the $Y$ direction. Successive cycles advance this bunch horizontally in $X$, sweeping the slice from left to right. Vertical parallelism and horizontal traversal are thus combined in one schedule.
 
 \subsection{Quantitative Analysis: Row-Major vs. Hybrid Approach}
 
-To rigorously quantify the BRAM advantages of the hybrid scheme, we analyze how on-chip memories map onto FPGA BRAM primitives and explicitly compare our design to the row-major approach used by Stitt et al.~\cite{stitt2018window}.
+To quantify the BRAM advantage, we map both organizations onto FPGA BRAM primitives and compare against the row-major window generator of Stitt et al.~\cite{stitt2018window}.
+Throughout, $I_c$ denotes slice \emph{width} (columns); image sizes in Table~\ref{tab:bram_comparison} are width$\times$height.
+The analytical depths below size each design to a given $I_c$; a synthesized generator may use a fixed $W_{\max}\ge I_c$, which only increases hybrid depth (and cannot introduce a dependence on $P$).
 
-Modern FPGAs provide 18-Kb and 36-Kb BRAM blocks, each supporting several fixed width--depth configurations (e.g., 18-bit~$\times$~2048-deep or 72-bit~$\times$~512-deep). For any memory with width $W$ (bits per entry) and depth $D$ (number of entries), the synthesis tool selects the configuration that minimizes the number of BRAMs:
+Modern FPGAs provide 18-Kb and 36-Kb BRAM blocks with fixed width--depth modes (e.g., 18-bit~$\times$~2048-deep or 72-bit~$\times$~512-deep). For a logical memory of width $W$ bits and depth $D$ entries, a standard packing estimate is
 \begin{equation}
+\label{eq:nbram}
 N_{\text{BRAM}} = \min_{\text{mode}} \left\lceil \frac{W}{W_{\text{mode}}} \right\rceil \times \left\lceil \frac{D}{D_{\text{mode}}} \right\rceil
 \end{equation}
-where $W_{\text{mode}}$ and $D_{\text{mode}}$ denote the word width and depth of each supported BRAM mode.
+where $W_{\text{mode}}$ and $D_{\text{mode}}$ are the width and depth of each BRAM mode. Tools may pack slightly better or worse; we use~\eqref{eq:nbram} as an analytical model and report Vivado PPnR block counts in the evaluation.
 
 \subsubsection{Row-Major Streaming (Stitt et al.)}
 
-In the conventional row-major streaming approach \cite{stitt2018window}, the buffer must hold $(K-1)$ full rows to form overlapping $K \times K$ windows. Each row buffer has width
+In the conventional row-major approach~\cite{stitt2018window}, $K$ row FIFOs hold the rows that participate in a $K \times K$ window. Each FIFO has width
 \begin{equation}
 W_{\text{row}} = P \times d
 \end{equation}
 and depth
 \begin{equation}
-D_{\text{row}} = \frac{I_c}{P}
+D_{\text{row}} = \left\lceil \frac{I_c}{P} \right\rceil
 \end{equation}
-where $P$ is the number of pixels streamed per cycle, $d$ is the bit-width of each element, and $I_c$ is the tensor slice width. Since all $(K-1)$ rows must be stored independently, the total BRAM requirement becomes:
+where $P$ is the number of pixels streamed per cycle, $d$ is the element bit-width, and $I_c$ is the slice width. With $K$ independent row memories, the BRAM count is
 \begin{equation}
-N_{\text{row}} = (K-1) \times \min_{\text{mode}} \left\lceil \frac{W_{\text{row}}}{W_{\text{mode}}} \right\rceil \times \left\lceil \frac{D_{\text{row}}}{D_{\text{mode}}} \right\rceil
+\label{eq:nrow}
+N_{\text{row}} = K \times \min_{\text{mode}} \left\lceil \frac{W_{\text{row}}}{W_{\text{mode}}} \right\rceil \times \left\lceil \frac{D_{\text{row}}}{D_{\text{mode}}} \right\rceil .
 \end{equation}
 
-\textbf{Critical observation:} The multiplicative factor $(K-1)$ appears outside the BRAM packing calculation. Additionally, because BRAMs are depth-rich but width-limited, the wide buffers of width $P \times d$ pack poorly into BRAM modes. This causes severe underutilization and scales linearly or worse with $P$.
+\textbf{Critical observation:} The multiplicative factor $K$ sits \emph{outside} the per-FIFO packing term. Because BRAMs are depth-rich but width-limited, wide words of width $P \times d$ pack poorly, so $N_{\text{row}}$ grows linearly (or worse) with $P$.
 
 \subsubsection{Hybrid Column--Row Streaming (This Work)}
 
-The hybrid streaming scheme stores only the vertical overlap needed between successive windows rather than full rows. For each active $P$-wide column strip, it retains only the bottom $(K-1)$ elements while all other elements stream directly into the compute pipeline. This reduces the buffer width to
+The hybrid scheme stores a $(K-1)$-element vertical context for \emph{each} of the $I_c$ columns; the incoming strip of height $P$ is concatenated with that context to form an aggregate, then only the newest $(K-1)$ elements are written back. The logical buffer therefore has width
 \begin{equation}
 W_{\text{hyb}} = (K-1) \times d
 \end{equation}
-and increases the depth to
+and depth
 \begin{equation}
-D_{\text{hyb}} = I_c
+D_{\text{hyb}} = I_c ,
 \end{equation}
-reflecting the full horizontal extent across which windows are generated. The BRAM usage is therefore:
+and the BRAM count is a \emph{single} packed memory
 \begin{equation}
-N_{\text{hyb}} = \min_{\text{mode}} \left\lceil \frac{W_{\text{hyb}}}{W_{\text{mode}}} \right\rceil \times \left\lceil \frac{D_{\text{hyb}}}{D_{\text{mode}}} \right\rceil
+\label{eq:nhyb}
+N_{\text{hyb}} = \min_{\text{mode}} \left\lceil \frac{W_{\text{hyb}}}{W_{\text{mode}}} \right\rceil \times \left\lceil \frac{D_{\text{hyb}}}{D_{\text{mode}}} \right\rceil .
 \end{equation}
 
-\textbf{Two fundamental improvements follow directly from this formulation:}
-
+\textbf{Two consequences follow:}
 \begin{enumerate}
-\item \textbf{Decoupling of replication from parallelism:} The factor $(K-1)$ now appears inside the width term, not as a multiplier of separate buffers. This eliminates the multiplicative replication of line buffers required in row-major designs.
-
-\item \textbf{Superior BRAM packing:} The narrow-and-deep structure ($W_{\text{hyb}} = (K-1) \times d$ is typically $8$--$36$ bits wide, while $D_{\text{hyb}} = I_c$ can be $256$--$2048$ deep) matches BRAM organization far better than wide-shallow buffers. This yields significantly higher utilization and lower overall BRAM cost.
+\item \textbf{No $P$-fold row replication:} $K$ no longer multiplies $P$-wide FIFOs. Parallelism $P$ does not appear in $W_{\text{hyb}}$ or $D_{\text{hyb}}$.
+\item \textbf{Better BRAM packing:} The narrow-and-deep shape ($W_{\text{hyb}}$ typically $8$--$36$~bits, $D_{\text{hyb}}=I_c$ often $256$--$2048$) matches BRAM modes far better than wide-shallow $P\times d$ words.
 \end{enumerate}
 
-\textbf{Scaling behavior (key claim):} For fixed kernel size $K$ and image width $I_c$, increasing parallelism $P$ increases $N_{\text{row}}$ approximately linearly or worse (due to BRAM granularity), whereas $N_{\text{hyb}}$ remains nearly constant (bounded by BRAM quantization).
-Both schemes retain on the order of $(K{-}1)\times I_c\times d$~bits of reuse state; the contribution is therefore \textbf{decoupling FPGA BRAM \emph{block count} from parallelism} via buffer geometry, not reducing the information-theoretic working set below classical line buffers.
-The savings increase with larger kernels or greater parallelism, as summarized in Table~\ref{tab:bram_comparison} for a few example scenarios.
+\textbf{Scaling behavior (key claim):} For fixed $K$ and $I_c$, increasing $P$ raises $N_{\text{row}}$ approximately linearly or worse, while $N_{\text{hyb}}$ stays nearly constant (modulo BRAM quantization).
+Reuse storage remains $\Theta(K \cdot I_c \cdot d)$ bits in both organizations (hybrid keeps $(K-1)I_c d$ context bits; the reference keeps $K$ full rows). The contribution is \textbf{decoupling FPGA BRAM \emph{block count} from parallelism} via buffer geometry.
+Table~\ref{tab:bram_comparison} instantiates~\eqref{eq:nrow}--\eqref{eq:nhyb} on representative sizes (parenthetical values are $N_{\text{BRAM}}$).
 
 \begin{table}[!t]
 \centering
-\caption{Comparison of Hybrid vs. Row-Major Streaming in BRAM Utilization}
+\caption{Analytical BRAM packing for row-major vs.\ hybrid (width$\times$height; $I_c=$~width).}
 \label{tab:bram_comparison}
 \begin{tabular}{ccccc}
 \hline
-\textbf{Case} & \textbf{Image Size} & \textbf{$(K, P, d)$} & \textbf{Row-Major $N_{\text{row}}$} & \textbf{Hybrid $N_{\text{hyb}}$} \\
+\textbf{Case} & \textbf{Width$\times$Height} & \textbf{$(K, P, d)$} & \textbf{Row-Major $N_{\text{row}}$} & \textbf{Hybrid $N_{\text{hyb}}$} \\
 \hline
 A & $256 \times 64$ & $(3,2,8)$ & $18\text{b} \times 2\text{K}$ (3) & $18\text{b} \times 2\text{K}$ (1) \\
 B & $2048 \times 512$ & $(3,8,8)$ & $72\text{b} \times 512$ (3) & $18\text{b} \times 2\text{K}$ (1) \\
