@@ -1,0 +1,44 @@
+\noindent\begin{minipage}{.45\textwidth}
+\begin{lstlisting}[style=mystyle,label={listing:usmdag}, basicstyle=\scriptsize\ttfamily,numbers=left,numberstyle=\tiny,xleftmargin=2em,frame=single,framexleftmargin=1.5em,caption=FlowPix code for Unsharp Mask pipeline.]]
+ var img = Stage("Path/to/image")
+ var kernel = Filter((3, 3), (1, 1), 
+      filter_data = (1/16, 1/8, 1/16),
+                    (1/8, 1/4, 1/8),
+                    (1/16, 1/8, 1/16))
+ # stencil operation
+ var blur = img ** kernel
+ # pointwise operation
+ var sharp = img * 0.8 - blur
+ var thresh = img * 0.2 - blur
+ var mask = (thresh >= 0)? (img, sharp)
+ mask.store_image("Path/to/new/image")
+   
+\end{lstlisting}
+\end{minipage}\hspace{0.2in}
+\begin{minipage}{.35\textwidth}
+\begin{tabular}{r  |r} 
+\toprule
+%\hline\hline %inserts double horizontal lines
+Stage  & Computation \\  % inserts table
+%heading
+\hline % inserts single horizontal line
+$I$      &  $Input \ Image$\\
+$blur$ &  $\frac{1}{16}\left[ \begin{smallmatrix} 1 & 2 & 1 \\ 2 & 4 & 2 \\ 1 & 2 & 1\end{smallmatrix} \right]$  \\ % inserting body of the table
+$sharp$ & $0.8I\left(i,j\right) - blur\left(i,j\right)$\\
+$thres$ &  $0.2I\left(i,j\right) - blur\left(i,j\right)$\\
+$mask$ & $thres\left(i,j\right) >= 0$ \\ 
+			&  $? I\left(i,j\right) : sharp\left(i,j\right) $\\
+\hline %inserts single line
+
+
+\end{tabular}
+\captionof{table}{Computations}
+\label{tab:usmdag}
+\end{minipage}%\hspace{-0.5in}
+\begin{minipage}{.15\textwidth}
+%\captionsetup{justification   = raggedright,
+%		singlelinecheck = false}
+\includegraphics[scale=0.4]{figures/usm_dag_new.eps}
+\captionof{figure}{DAG}
+\label{fig:usmdag}
+\end{minipage}

@@ -1,0 +1,15 @@
+\setlength{\tabcolsep}{3pt}
+\renewcommand{\arraystretch}{1.5}
+\begingroup
+\begin{table}\scriptsize
+\begin{tabular}{l|cccc|ccc|ccccc|lll|}
+\cline{2-16}
+\textbf{}                          & \multicolumn{4}{c|}{\textbf{Input}}                                                                                   & \multicolumn{3}{c|}{\textbf{PolyMage}}                                                    & \multicolumn{5}{c|}{\textbf{FlowPix}}                                                                                                                                                                               & \multicolumn{3}{c|}{\textbf{Relative Performance}}                                           \\ \cline{2-16} 
+\textbf{}                          & \multicolumn{1}{c|}{\textbf{W}} & \multicolumn{1}{c|}{\textbf{H}} & \multicolumn{1}{c|}{\textbf{Size}} & \textbf{P/C} & \multicolumn{1}{c|}{\textbf{LUTs}} & \multicolumn{1}{c|}{\textbf{FFs}} & \textbf{Latency} & \multicolumn{1}{c|}{\textbf{LUTs}} & \multicolumn{1}{c|}{\textbf{FFs}} & \multicolumn{1}{c|}{\textbf{Latency}} & \multicolumn{1}{c|}{\textbf{\begin{tabular}[c]{@{}c@{}}PEs,\\ CUs\end{tabular}}} & \textbf{PE} & \multicolumn{1}{l|}{\textbf{xLUTs}} & \multicolumn{1}{l|}{\textbf{xFFs}} & \textbf{xLatency} \\ \hline
+\multicolumn{1}{|l|}{\textbf{HCD}} & \multicolumn{1}{c|}{1920}       & \multicolumn{1}{c|}{1080}       & \multicolumn{1}{c|}{24 bits}       & 1            & \multicolumn{1}{c|}{11314}         & \multicolumn{1}{c|}{5422}         & 1.83             & \multicolumn{1}{c|}{9970}          & \multicolumn{1}{c|}{16984}        & \multicolumn{1}{c|}{20.71}            & \multicolumn{1}{c|}{1,1}                                                             & A1          & \multicolumn{1}{l|}{0.88}           & \multicolumn{1}{l|}{3.13}          & 11.32             \\ \hline
+\multicolumn{1}{|l|}{\textbf{USM}} & \multicolumn{1}{c|}{1920}       & \multicolumn{1}{c|}{1080}       & \multicolumn{1}{c|}{24  bits}      & 3            & \multicolumn{1}{c|}{6883}          & \multicolumn{1}{c|}{2500}         & 5.85             & \multicolumn{1}{c|}{9970}          & \multicolumn{1}{c|}{16984}        & \multicolumn{1}{c|}{10.36}            & \multicolumn{1}{c|}{1,1}                                                             & A1          & \multicolumn{1}{l|}{1.45}           & \multicolumn{1}{l|}{6.79}          & 1.77              \\ \hline
+\multicolumn{1}{|l|}{\textbf{DUS}} & \multicolumn{1}{c|}{1920}       & \multicolumn{1}{c|}{1080}       & \multicolumn{1}{c|}{24 bits}       & 3            & \multicolumn{1}{c|}{6115}          & \multicolumn{1}{c|}{2352}         & 5.39             & \multicolumn{1}{c|}{9970}          & \multicolumn{1}{c|}{16984}        & \multicolumn{1}{c|}{10.36}            & \multicolumn{1}{c|}{1,1}                                                             & A1          & \multicolumn{1}{l|}{1.63}           & \multicolumn{1}{l|}{7.22}          & 1.92              \\ \hline
+\end{tabular}
+\caption{Comparing FlowPix with PolyMage.}
+\label{table:polymage}
+\end{table}

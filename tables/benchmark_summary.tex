@@ -1,0 +1,26 @@
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{1.5}
+\begingroup
+\begin{table}\scriptsize
+\begin{tabular}{|l|l|l|l|}
+\hline
+\textbf{SL No} & \textbf{Benchmark} & \textbf{Acronym} & \textbf{Description}                                            \\ \hline
+1              & Harris Corner      & HCD              & Corner Detection Using 3 x 3 Stencil and Point-wise Operations. \\ \hline
+2              & Canny Edge         & CED              & Edge Detection Using 5 x 5 Stencil and Point-wise Operations.   \\ \hline
+3              & Gaussian Filter    & GAF              & Application of a 3 x 3 Gaussian Filter over an Image.           \\ \hline
+4              & Blur               & BLU              & Average operation over a 3 x 3 window of pixels.                \\ \hline
+5              & Linear Blur         & LB               & Blur operation followed by 2 linear transformation operation.   \\ \hline
+6              & Pyramid            & PYR              & Pyramid of Up-sampling or Down-sampling Gaussian Filters        \\ \hline
+7              & Down-Up            & DUS              & Single Down-sampling followed by Up-sampling operation.         \\ \hline
+8              & Erosion            & ERS              & Minimum operation over a 3 x 3 window of pixels.                \\ \hline
+9              & Median             & MED              & Median operation over a 3 x 3 window of pixels.                 \\ \hline
+10             & Dilation           & DIL              & Maximum operation over a 3 x 3 window of pixels.                \\ \hline
+11             & Convolution        & CONV             & A 8 x 8 convolution operation over an Image.                    \\ \hline
+12             & Lucas Kanade       & LK               & Single iteration of Lucas-Kanade Optical flow Algorithm.        \\ \hline
+13             & Stencil Chain      & SC               & 3x3 Stencil Operation repeated 3 times in a pipeline.           \\ \hline
+14             & Gaussian Diff      & GAD              & Difference of a single and double Gaussian Blur.                \\ \hline
+15             & Pyramid Blend      & PYRB             & Blending of two images using 2 level Image Pyramids.            \\ \hline
+\end{tabular}
+\caption{A short description of the benchmarks implemented using FlowPix on a Virtex-7 FPGA.}
+\label{table:benchmark_list}
+\end{table}

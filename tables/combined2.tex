@@ -1,0 +1,58 @@
+\begin{table}[ht]
+\centering
+\label{tab:pipeline_efficiency_summaryry}
+\setlength{\tabcolsep}{3pt} % Reduce horizontal padding
+\renewcommand{\arraystretch}{1.1} % Slightly tighten vertical spacing
+\begin{tabular}{|c|cc|cc|cc|cc|}
+\hline
+\multirow{2}{*}{\textbf{\scriptsize Rep.}} & 
+\multicolumn{2}{c|}{\textbf{3$\times$3}} & 
+\multicolumn{2}{c|}{\textbf{5$\times$5}} & 
+\multicolumn{2}{c|}{\textbf{7$\times$7}} & 
+\multicolumn{2}{c|}{\textbf{9$\times$9}} \\
+\cline{2-9}
+ & \textbf{\scriptsize LUT} & \textbf{\scriptsize FF} & 
+   \textbf{\scriptsize LUT} & \textbf{\scriptsize FF} & 
+   \textbf{\scriptsize LUT} & \textbf{\scriptsize FF} & 
+   \textbf{\scriptsize LUT} & \textbf{\scriptsize FF} \\
+\hline
+\multicolumn{9}{|c|}{\textbf{Reference}} \\
+\hline
+2 & 461 & 704 & 638 & 1032 & 859 & 1428 & 1107 & 1891 \\
+4 & 560 & 990 & 763 & 1366 & 996 & 1952 & 1264 & 2377 \\
+8 & 823 & 1632 & 1158 & 2252 & 1528 & 2856 & 1911 & 3484 \\
+16 & 1379 & 3017 & 1925 & 4121 & 2489 & 5231 & 3059 & 6354 \\
+32 & 2444 & 5919 & 3216 & 8070 & 3997 & 10176 & 4742 & 12284 \\
+64 & 4826 & 11967 & 6265 & 16119 & 7711 & 20290 & 9218 & 24465 \\
+128 & 10001 & 24661 & 12747 & 32879 & 15494 & 41194 & 18306 & 49486 \\
+256 & 20704 & 51117 & 26262 & 67636 & 31603 & 83955 & 37062 & 100310 \\
+512 & 43360 & 106385 & 54097 & 100000 & 64928 & 200000 & 75862 & 204114 \\
+\hline
+\multicolumn{9}{|c|}{\textbf{Ours}} \\
+\hline
+2 & 662 & 1888 & 830 & 2240 & 1002 & 2608 & 1183 & 3016 \\
+4 & 833 & 2448 & 1006 & 2736 & 1187 & 3104 & 1361 & 3496 \\
+8 & 1195 & 3600 & 1401 & 3792 & 1585 & 4064 & 1766 & 4392 \\
+16 & 1944 & 5936 & 2131 & 5904 & 2321 & 6048 & 2502 & 6312 \\
+32 & 3503 & 10650 & 3693 & 10139 & 3892 & 10035 & 4081 & 10170 \\
+64 & 6517 & 20125 & 6727 & 18613 & 6918 & 18002 & 7127 & 17883 \\
+128 & 12919 & 40113 & 13077 & 36609 & 13304 & 34983 & 13489 & 34365 \\
+256 & 25721 & 78730 & 25934 & 71108 & 26377 & 67415 & 26328 & 65797 \\
+512 & 51826 & 155168 & 52276 & 139674 & 52279 & 131635 & 52438 & 127916 \\
+\hline
+\multicolumn{9}{|c|}{\textbf{Relative Increase (Ours/Ref)}} \\
+\hline
+2   & 1.44 & 2.68 & 1.30 & 2.17 & 1.17 & 1.83 & 1.07 & 1.59 \\
+4   & 1.49 & 2.47 & 1.32 & 2.00 & 1.19 & 1.59 & 1.08 & 1.47 \\
+8   & 1.45 & 2.21 & 1.21 & 1.68 & 1.04 & 1.42 & 0.92 & 1.26 \\
+16  & 1.41 & 1.97 & 1.11 & 1.43 & 0.93 & 1.16 & 0.82 & 0.99 \\
+32  & 1.43 & 1.80 & 1.15 & 1.26 & 0.97 & 0.99 & 0.86 & 0.83 \\
+64  & 1.35 & 1.68 & 1.07 & 1.15 & 0.90 & 0.89 & 0.77 & 0.73 \\
+128 & 1.29 & 1.63 & 1.03 & 1.11 & 0.86 & 0.85 & 0.74 & 0.69 \\
+256 & 1.24 & 1.54 & 0.99 & 1.05 & 0.83 & 0.80 & 0.71 & 0.66 \\
+512 & 1.20 & 1.46 & 0.97 & 1.40 & 0.81 & 0.66 & 0.69 & 0.63 \\
+\hline
+\end{tabular}
+\caption{Detailed LUT and FF Utilization Across Kernels and Replication Factors}
+\label{tab:combined}
+\end{table}

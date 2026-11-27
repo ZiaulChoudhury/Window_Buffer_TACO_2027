@@ -1,0 +1,120 @@
+\section{Experimental Results}
+In this section, we first evaluate the scalability of the line buffer. We then provide performance comparisons between our design and \cite{stitt2018window} that uses row-major buffering, in addition to performance projections for convolutional neural nets namely AlexNet and VGG-16 networks. 
+
+
+
+\iffalse
+\begin{figure}
+\centering
+ \includegraphics[scale=0.6]{figures/FrequencyScaling.eps}
+\caption{Comparing the Frequency attained by our line buffer design at various replication factors.}    
+\label{fig:fre_scaling}
+\end{figure}
+\fi
+
+Figure~\ref{fig:fre_scaling} presents the maximum clock frequency attained by our window generator architecture, as evaluated using Vivado version 2025.1 after synthesis, placement, and routing on a Virtex-7-690t FPGA. The results focus on $3 \times 3$ windows and image sizes of $2048 \times 2048$, with comparable frequencies obtained for other window and image dimensions.
+
+Across different replication factors, our line buffer design demonstrates strong scalability. The synthesis frequency remains nearly constant at $250$~MHz for replication factors up to $64$. As replication increases beyond this threshold, the frequency gradually declines yet stays above $200$~MHz even with $512$ parallel pipelines. The maximum achievable memory bandwidth of the design reaches $336$~GB/s, underscoring its capability to fully exploit increased off-chip bandwidth in current and future FPGA systems.
+
+
+%\input{tables/utilization}
+%\input{tables/utilization_improvement}
+\input{tables/combined2}
+\input{tables/bram_saving}
+%\input{tables/generic_design}
+
+\iffalse
+\begin{figure}
+\centering
+ \includegraphics[scale=0.6]{figures/LUT_comparison.eps}
+\caption{Comparing the relative increase in LUTs between the FPGA 2018 design and Ours.}    
+\label{fig:lut_comp}
+\end{figure}
+
+\begin{figure}
+\centering
+ \includegraphics[scale=0.6]{figures/BRAM_comparison.eps}
+\caption{Comparing the relative increase in BRAM between the FPGA 2018 design and Ours.}    
+\label{fig:bram_comp}
+\end{figure}
+\fi
+
+Table~\ref{tab:combined} presents the utilization of lookup tables (LUTs), flip-flops (FFs), and block RAMs (BRAMs) across multiple parallelism factors for three window sizes: 3$\times$3, 5$\times$5, and 7$\times$7. The numbers in parentheses indicate the relative growth factor with respect to a reference design ($\frac{\text{ours}}{\text{reference}}$), where values less than~1 signify that our design consumes fewer resources than the reference. Lower values correspond to greater savings, highlighting the efficiency of our approach across different configurations. 
+
+Several important trends emerge from the data. Moving from top to bottom in Table~\ref{tab:combined}, corresponding to increasing parallelism factors, LUT and FF usage grows roughly in proportion to the number of parallel instances and window dimensions. At smaller kernel sizes and lower parallelism factors, our design exhibits a increase in LUT and FF consumption compared to the reference. For instance, at a parallelism factor of 2 for the 3$\times$3 kernel, the LUT and FF ratios are approximately 1.44$\times$ and 2.68$\times$, respectively, indicating an overhead in logic resources. However, this increase is marginal considering the absolute resource footprint and, importantly, it diminishes rapidly as we scale up either the kernel size or the parallelism factor. Beyond moderate parallelism levels, the trend reverses entirely—our design begins to outperform the reference in both LUT and FF usage. For example, at a parallelism factor of 512 and a 7$\times$7 kernel, LUT and FF usage drop to 0.69$\times$ and 0.63$\times$ that of the reference, respectively, indicating clear gains in logic efficiency at scale. Table~\ref{tab:bram_saving} emphasizes the memory efficiency of our approach. While the relative increase in LUTs and FFs at small configurations is minor, the BRAM savings are extraordinary. For instance, for a 9$\times$9 kernel at $P=512$, our design consumes only 15 BRAM blocks compared to 1133 blocks in the reference—a reduction of over 75$\times$. Even for smaller kernels such as 3$\times$3 and 5$\times$5, the BRAM reduction exceeds 90$\times$, demonstrating the remarkable efficiency of our memory organization.
+
+These results reveal a fundamental trade-off that works strongly in our favor: by accepting a slight LUT/FF overhead at small parallelism factors, we achieve massive reductions in BRAM consumption—orders of magnitude larger in impact. Moreover, as parallelism and kernel size increase, the logic overhead vanishes and our design surpasses the reference across all three resource types. This demonstrates that the proposed architecture attains superior scalability and balance between computation and memory, optimizing on-chip storage without compromising logic efficiency.
+
+
+
+\iffalse
+\begin{figure}
+\centering
+ \includegraphics[scale=0.6]{figures/ExecutionTime.eps}
+\caption{The execution time scaling with replication factors ranging from 1 through 512.}    
+\label{fig:fre_execution}
+\end{figure}
+
+\begin{figure}
+\centering
+ \includegraphics[scale=0.8]{figures/Execution_kernel.eps}
+\caption{2D convolution execution times for different kernel and for a 1024x1024 image.}    
+\label{fig:exec_time}
+\end{figure}
+\fi
+
+\begin{figure}[t]
+\centering
+\begin{minipage}{0.48\textwidth}
+    \centering
+    \includegraphics[width=\linewidth]{figures/FrequencyScaling.eps}
+    \caption{Comparing the Frequency attained by our line buffer design at various replication factors.}    
+    \label{fig:fre_scaling}
+\end{minipage}
+\hfill
+\begin{minipage}{0.48\textwidth}
+    \centering
+    \includegraphics[width=\linewidth]{figures/ExecutionTime.eps}
+    \caption{The execution time scaling with replication factors ranging from 1 through 512.}    
+    \label{fig:fre_execution}
+\end{minipage}
+\end{figure}
+
+\subsection{Performance Evaluation}
+\textbf{Experimental Setup:} 
+We synthesize a kernel-agnostic version of our window generator at 250 MHz (beyond $P=64$ we synthesise at 200 MHz) and operate it with a data rate of 16 bytes/cycle in both the read and write directions. This results in a combined throughput of 32 bytes/cycle. Consequently, the overlay achieves a peak bandwidth of 8.0 GB/s, corresponding to 4.0 GB/s in each direction. We run the design on a Virtex7-690t FPGA. The Virtex7-690t FPGA is a standalone FPGA with 3600 DSP blocks and 6.4 MB of on-chip BRAM. It is connected to an Intel Core-i5 processor through a PCIe-8x link. The code running on the CPU streams input using PCIe to our overlay using the Xillybus PCIe core (\url{http://xillybus.com/doc/revision-b-xl}). The ideal data bandwidth of the core operating on the Virtex-7 device with 8x Gen3 lanes, utilizing the Gen3 Integrated Block for PCI Express v3.0, can be expected to reach 6.4 GB/s each direction (read from host and write to host), see \url{http://xillybus.com/doc/xillybus-bandwidth}. We use Bluespec System Verilog (BSV) \cite{Nikhil:2009:BLU:1862876.1862877} to design our hardware. All the reported hardware characteristics of the design are obtained from Post Place and Route (PPnR) in the Vivado Design Suite version 2025.1. 
+
+
+
+This section explores the traditional use cases of employing one filter per image, utilizing kernel sizes ranging from 3×3 to 9×9, in conjunction with images spanning dimensions from 256×256 to 2048×2048. All instances incorporate inseparable kernels to illustrate worst-case performances, and the colour channels are standardized at 8 bits. We coupled the window generator with an array of convolution blocks, matching the parallelism factor. The enhancements in FPGA execution time are showcased in Figure~\ref{fig:fre_execution}, illustrating different levels ofparallelism for a 3×3 kernel on a 2048×2048 image with 8-bit colour channels. Similar trends were observed for various window and image sizes. The results indicate nearly perfect performance improvements initially, with each replication achieving a 1.99× speedup over the preceding replication level. However, with 32 replications, the improvement decreased to 1.18× due to the exhaustion of memory bandwidth. Notably, there was no improvement with 64 replications, and this trend emerged as the primary performance bottleneck for almost all the presented results.
+
+\vspace{-0.02in}
+\subsection{Pipeline Efficiency Analysis}
+\label{sec:pipeline_efficiency}
+We measure the pipeline efficiency of the window generator across representative benchmarks drawn from both image processing and deep neural network workloads. The efficiency metric represents the ratio of active computation cycles to the total execution cycles, providing a measure of how effectively the hardware is utilized under varying computational characteristics. Table~\ref{tab:pipeline_efficiency_summary} presents this data. 
+
+\begin{table}[h!]
+\centering
+\caption{Representative Pipeline Efficiency Data}
+\label{tab:pipeline_efficiency_summary}
+\begin{tabular}{lccc}
+\toprule
+\textbf{Algorithm / Network} & \textbf{Image (W$\times$H$\times$D)} & \textbf{K} & \textbf{Efficiency} \\
+\midrule
+Gaussian Blur & 1920$\times$1080$\times$3 & 3  & 99.7\% \\
+Gaussian Blur & 1920$\times$1080$\times$3 & 11 & 98.6\% \\
+Generic Filter (8K) & 7680$\times$4320$\times$3 & 5 & 99.9\% \\
+Generic Filter (Mobile) & 720$\times$480$\times$3 & 5 & 98.6\% \\
+AlexNet--Conv1 & 227$\times$227$\times$3 & 11 & 91.4\% \\
+AlexNet--Conv3 & 13$\times$13$\times$256 & 3 & 71.6\% \\
+VGG16--Conv1\_1 & 224$\times$224$\times$3 & 3 & 98.2\% \\
+VGG16--Conv5\_3 & 14$\times$14$\times$512 & 3 & 73.5\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The experimental results reveal three clear efficiency trends. First, \textbf{kernel size} influences throughput marginally: smaller kernels sustain slightly higher efficiency due to shorter warm-up and reduced reuse latency. For instance, in the Gaussian Blur benchmark, the efficiency decreases from 99.7\% (3$\times$3) to 98.6\% (11$\times$11). This confirms that pipeline stalls grow with kernel complexity but remain negligible for most practical filter sizes. Second, \textbf{image resolution} has a pronounced effect on utilization. The Generic Filter achieves 98.6\% for a 720$\times$480 image but rises to 99.9\% for an 8K input. Larger images keep the pipeline continuously occupied, amortizing initialization costs and demonstrating that throughput approaches its theoretical maximum under high-volume data streams. Finally, \textbf{CNN layer depth} strongly impacts efficiency due to decreasing tensor dimensions in deeper layers. For both AlexNet and VGG16, early convolutional layers (e.g., 224$\times$224$\times$3) maintain over 90--98\% utilization, whereas deeper layers with smaller feature maps (e.g., 14$\times$14$\times$512) drop to around 70--73\%. This behavior arises from reduced data parallelism and shorter streaming windows, leading to partial underutilization of the pipeline stages.
+
+
+
+    

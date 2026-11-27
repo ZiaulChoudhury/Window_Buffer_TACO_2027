@@ -1,0 +1,113 @@
+
+\section{Window Generator Architecture}
+This section describes the proposed window generator architecture. In our design, the parameter $P$ determines the number of windows generated per cycle, which is also the off-chip memory bandwith. We focus on a specific sliding behaviour—\emph{unit-stride traversal}—where each window advances by a single step. Although the proposed approach can support arbitrary stride settings, larger strides naturally reduce data reuse across adjacent windows.
+
+The window generator consists of two primary components: a memory module and a combiner unit. The memory module, implemented using on-chip BRAMs, is responsible for forming aggregate vectors from the streaming input data. Each aggregate vector contains elements that correspond to columns of multiple overlapping vertical windows spaced with a stride of one. For instance, consider the aggregate vector [1, 2, 3, 4, 5] and a $3\times3$ window configuration. The resulting column vectors would be [1, 2, 3], [2, 3, 4], and [3, 4, 5]. The combiner unit reads these aggregate vectors from the memory block, disaggregates the columns, and assembles them over successive cycles to generate the parallel windows. Continuing the previous example, the combiner unit would read three such aggregate vectors and produce three $3\times3$ windows after three cycles. The window generator is runtime-configurable and controlled by an 8-bit kernel register and a 16-bit width register. The kernel register specifies the window dimensions, while the width register defines the slice width. Notably, the generator’s operation depends only on the slice width and not on the slice height.
+
+\begin{figure}
+\centering
+ \includegraphics[scale=0.7]{figures/new_mem_design.eps}
+\caption{Schematic of the memory module. Aggregated vectors are sent to the combiner unit after a sequence of shift and concatenate operations.} 
+ \label{fig:detailed_design}
+\end{figure}
+
+\subsection{Memory Module}
+\label{subsec:memory_module}
+The memory block forms the core of the window generator’s data management subsystem. It is responsible for buffering, updating, and supplying input data to the downstream \emph{Combiner Unit} in a continuous streaming fashion. The streaming process begins at the CPU host, which transmits the input tensor to the FPGA as a sequence of \emph{vertical strips}—each representing a contiguous set of elements from a single column across multiple rows. These strips capture the column-wise spatial context required for constructing parallel windows. The CPU streams them sequentially into the memory module, ensuring that each strip aligns precisely with its corresponding column position in the input slice.
+
+Architecturally, the memory module is implemented as a \emph{circular buffer} using on-chip BRAMs. The buffer operates as a First-In–First-Out (FIFO) queue where new vertical strips are enqueued at one end while the oldest is simultaneously dequeued from the other. This structure enables uninterrupted streaming, as new rows seamlessly replace obsolete ones. The buffer consists of $W_{\text{max}}$ memory words, each of width $C = (K_{\text{max}} - 1) \times d$ bits, where $W_{\text{max}}$/$K_{max}$ denotes the maximum slice width/window dimension supported by the design and $d$ represents the bit-width of each data element. Each memory word corresponds to one vertical strip. To support simultaneous enqueue and dequeue operations each cycle, the circular buffer employs \emph{dual-ported BRAMs} with independent read and write ports.
+
+The memory operation proceeds in two phases: the \emph{initial fill phase} and the \emph{steady-state phase}. During the \textbf{initial fill phase}, the CPU streams the first $(K-1) \times I_c$ elements of the input tensor as vertical strips of height $(K-1)$. These strips collectively establish the full vertical context required for the first valid window formation. For a given column $j$, the incoming vector $[r_1, r_2, \ldots, r_{K-1}]$—where each $r_i$ represents one data element (of width $d$) from successive rows of that column—is written directly into the BRAM word corresponding to that column position. In this phase, the design intentionally does \textbf{not} use the full streaming bandwidth $P$, as only $(K-1)$ rows per column are needed to populate the vertical context. No concatenation or shifting occurs; the purpose is purely to initialize the buffer. A counter $C_r$ tracks the current row index and is incremented after every $I_c$ transfers, marking the end of a horizontal sweep. By the end of this phase, the buffer holds $(K-1)$ rows across all columns, forming the initial vertical context of size $(K-1) \times I_c$.
+
+Once the first $(K-1)$ rows have been streamed ($C_r > K-1$), the memory module transitions into the lateral streaming phase, which is also the \textbf{steady-state phase}. In this mode, the CPU begins transmitting full $P$-sized vertical strips per cycle. For each new strip, the buffer first dequeues a $(K-1)$-element context vector from the memory location corresponding to the current column position. The dequeued vector is concatenated with the incoming strip to form a \emph{aggregate vector} of length $(K-1 + P)$. Before concatenation, the new strip is left-shifted by $(K-1)$ positions to make room for the deque-ed vector. The aggregate vector is then forwarded to the combiner unit, where it is disaggregated. The aggregate vector is enqueued to the memory. Before enqueuing, it is right-shifted to retain only the most recent $(K-1)$ elements, which form the updated vertical context for that column. This dequeue–concatenate-enqueue sequence repeats cyclically for every column. When the buffer pointers reach the end of the slice, they wrap around, ensuring continuous circular operation without stalls.
+
+To illustrate, consider a kernel size $K = 3$ ($K - 1 = 2$) and $P = 3$. During the initial fill phase, the CPU streams $2 \times I_c$ elements, storing them as two-element vertical contexts for each column: $[r_1, r_2]$. In the steady-state phase, it begins sending new three-element strips such as $[r_3, r_4, r_5]$. For a given column $j$, the stored context $[r_1, r_2]$ is concatenated with the new strip to form $[r_1, r_2, r_3, r_4, r_5]$. After processing, only $[r_4, r_5]$—the last two elements—are retained in the buffer. This ensures that the memory always maintains an up-to-date vertical context for each column as new data arrives. 
+
+\subsection{Combiner Unit}
+This section now shifts focus from the memory module to the \textit{Combiner Unit}, which constructs disaggregated column vectors from the aggregated column vector streamed by the memory module. Architecturally, the Combiner Unit adopts a tree-like hierarchical organization composed of multiple levels of \textit{Shift-and-OR} (SHOR) blocks. Each SHOR block performs controlled logical-shift and bitwise-OR operations to merge input vectors, progressively assembling the final columns required for window formation. The depth of the tree corresponds to the maximum supported window dimension, denoted as $K_{\text{max}}$.
+
+At level $j$ of the tree, multiple SHOR blocks operate in parallel. A SHOR block at index $i$ receives two input vectors from level $(j-1)$—specifically from blocks $i$ and $i+1$. With each successive level, the number of SHOR blocks decreases, eventually reaching $P_{\text{max}}$, which represents the maximum runtime parallelism supported by the architecture. Each SHOR block consists of a \textit{shift unit}, an \textit{OR unit}, and a \textit{2:1 multiplexer}. Functionally, the block either concatenates its two input vectors through the shift-and-OR operation or forwards the left input unchanged to the next level, depending on control bits determined by the 8-bit kernel register.
+
+The concatenation process operates as follows: the left input vector is bitwise OR-ed with a shifted version of the right input vector, where the shift offset equals the element width $d$ (for example, $d=8$ for 8-bit data). Figure~\ref{fig:shortree2} illustrates the internal architecture of the Combiner Unit, showing how the shift and OR stages are organized hierarchically. Consider an aggregated vector of five elements, $[1, 5, 9, 13, 17]$. This vector is processed through a three-level Combiner tree to generate three disaggregated columns, each of length three. These columns correspond to spatially adjacent regions that form $3\times3$ windows. In the first level, each SHOR block merges neighboring input vectors (for instance, $[1,5]$, $[5,9]$, and $[9,13]$). At the second level, pairs of two-element vectors combine to form three-element vectors—e.g., $[1,5]$ and $[5,9]$ merge into $[1,5,9]$. This is achieved by extending the left vector to $X = [1,5,0]$, shifting the right vector by $d$ bits to $Y = [0,5,9]$, and then performing a bitwise OR between $X$ and $Y$. This operation preserves overlapping elements while correctly aligning new entries.
+
+Although the example focuses on a $3\times3$ window, the same Combiner structure scales naturally to larger kernels such as $5\times5$ or $7\times7$. Increasing the kernel size simply deepens the tree by adding additional SHOR levels, each employing the same shift-and-OR logic with updated control parameters. For instance, a $5\times5$ configuration requires four levels to produce five-element columns, while a $7\times7$ configuration extends to six levels. Each added level expands the receptive field by one element per direction without changing the underlying dataflow or control interface. This recursive and hierarchical organization makes the Combiner Unit inherently scalable. It can dynamically adapt to varying kernel sizes using a consistent architectural template. To ensure correct window alignment, the shift-and-OR operation is activated only up to the level corresponding to the active kernel size $K$; any remaining levels act as pass-through stages that forward zero-padded vectors until they reach the output stage. 
+
+
+\begin{figure}
+\centering
+ \includegraphics[scale=0.7]{figures/shorTree.eps}
+\caption{Internal architecture of the Combiner Unit, showing the tree-like hierarchy of Shift-and-OR (SHOR) blocks. Each level merges adjacent input vectors through controlled shift and OR operations.}    
+\label{fig:shortree2}
+\end{figure}
+
+\begin{figure}
+\centering
+ \includegraphics[scale=0.6]{figures/shor_tree_example.eps}
+\caption{Example illustrating the operation of the Combiner Unit. An aggregated vector of five elements is processed through a three-level SHOR tree to generate three disaggregated column tensors, each corresponding to a $3\times3$ computation window.}    
+\label{fig:shortree}
+\end{figure}
+
+\begin{figure}
+\centering
+ \includegraphics[scale=0.7]{figures/host.eps}
+\caption{The Figure shows how the host logic packs three IFMAP surfaces A,B and C into a single data stream read by the FPGA.}    
+\label{fig:hostinterface}
+\end{figure}
+
+\begin{listing}[t]
+\centering
+
+\begin{minipage}{0.47\columnwidth}
+\begin{lstlisting}[style=aiecode]
+const int W = 5, H = 5, D = 3, P = 2;
+int host_buffer[2 * H][W];
+int row_offset = 0;
+
+// Transpose HxW -> WxH
+void transpose(int in[H][W], int out[W][H]) {}
+
+// Pack into ring with offset
+void pack(int T[W][H], int row_off) {
+    for (int r = 0; r < H; r++) {
+        int dst = (row_off + r) % (2 * H);
+        for (int c = 0; c < W; c++)
+            host_buffer[dst][c] = T[c][r];
+    }
+}
+\end{lstlisting}
+\end{minipage}
+\hfill
+\begin{minipage}{0.47\columnwidth}
+\begin{lstlisting}[style=aiecode]
+int main() {
+    int slice[D][H][W];
+    int T[W][H];
+
+    // Stage 0
+    transpose(slice[0], T);
+    pack(T, row_offset);
+    stream_to_fpga(host_buffer);
+
+    // Pipeline
+    for (int d = 1; d < D; d++) {
+        transpose(slice[d], T);
+        row_offset = (row_offset+1)%(2*H);
+        pack(T, row_offset);
+        stream_to_fpga(host_buffer);
+    }
+    return 0;
+}
+\end{lstlisting}
+\end{minipage}
+
+\caption{Compressed C++-style pseudocode showing the transpose--pack pipeline and overlapped FPGA streaming.}
+\end{listing}
+
+
+
+\section{Host Interface}
+In this section, we elucidate the process through which the CPU host compacts the input tensor and streams the data to the window generator. The host first transposes each depth slice of the input tensor and then packs multiple transposed slices into a contiguous memory array to ensure efficient off-chip bandwidth utilization. This establishes a host processing pipeline where the transpose of one slice can occur concurrently with the packing of another slice, maximizing host efficiency. Consider an example where the input tensor has spatial dimensions $W=5$, $H=5$, and depth $d=3$, consisting of three slices labeled A, B, and C. The slices are interleaved such that the $i^{th}$ rows of adjacent slices are placed contiguously within the array. To accommodate uneven divisions when $H$ is not a multiple of the streaming width $P$, two slices are packed together, allowing spillover of rows from one slice into the next. Once slices A and B are packed, the host initiates the streaming process, transferring $P$ rows at a time to the FPGA, while simultaneously preparing the next slice (C) using the transpose--pack pipeline. Slice C reuses the array space previously occupied by slice A but is inserted with a one-row offset. This offset increases with the slice index, such that the first row of slice C replaces the second row of slice A, and subsequent slices follow the same wrapping pattern. This interleaving strategy enables continuous streaming without idle positions while maintaining compact data placement in host memory.
+
+The same tensor configuration ($W=5$, $H=5$, $d=3$) also illustrates how the window generator adapts its effective parallelism during streaming. In some cases, the tensor height $H$ is not perfectly divisible by the parallelism factor $P$, i.e., $\mathtt{H \% P \neq 0}$, resulting in an incomplete set of rows in the final transfer. For instance, with $P=2$, each depth slice contributes its rows in groups of two, so the first four rows of slice A fill two complete row groups, leaving the fifth row alone. Instead of leaving this position vacant, the first row of the next slice (B) fills the remaining position, completing the group. Consequently, the final portion of slice A is streamed together with the initial row of slice B, ensuring full utilization of the host--FPGA bandwidth. This adaptive approach allows the memory module to maintain a consistent number of rows per transfer, while the parallel shifters dynamically adjust their shift values to accommodate the new data alignment.
+
+In effect, this mechanism enables overlapping between consecutive tensor slices, where partially filled column vectors from one slice are complemented by the initial rows of the next. By continuously reconfiguring the barrel shifters and enqueue logic, and by leveraging the host's transpose--pack pipeline, the design sustains a high degree of streaming efficiency across depth slices, eliminating the need for explicit synchronization between host and FPGA.

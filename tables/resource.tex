@@ -1,0 +1,15 @@
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{1.5}
+\begingroup
+\begin{table}\scriptsize
+\begin{tabular}{|c|c|c|c|c|c|c|c|}
+\hline
+\textbf{Arch} & \textbf{Datatype} & \textbf{Px} & \textbf{LUT} & \textbf{FF} & \textbf{DSP} & \multicolumn{1}{l|}{\textbf{\begin{tabular}[c]{@{}l@{}}BRAM\\ (18Kb)\end{tabular}}} & \textbf{\begin{tabular}[c]{@{}c@{}}Frequency \\ MHz\end{tabular}} \\ \hline
+A1            & 16 bit            & 8           & 9970         & 16984       & 176          & 144                                                                                 & 200                                                               \\ \hline
+A2            & 8 bit             & 8           & 5062         & 8673        & 88           & 80                                                                                  & 250                                                               \\ \hline
+A3            & 16 bit            & 16          & 13681        & 22111       & 352          & 272                                                                                 & 200                                                               \\ \hline
+A4            & 8 bit             & 16          & 5721         & 9971        & 176          & 144                                                                                 & 250                                                               \\ \hline
+\end{tabular}
+\caption{FPGA resource consumed by the different architecture variants of our overlay. $P_y$ is set to 8 in all the PE designs.}
+\label{table:resource}
+\end{table}

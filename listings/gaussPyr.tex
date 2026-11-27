@@ -1,0 +1,42 @@
+\noindent\begin{minipage}{.45\textwidth}
+\begin{lstlisting}[style=mystyle,label={listing:gaussdag}, basicstyle=\scriptsize\ttfamily,frame=single, caption=Code for 2-level Pyramid.]]
+var img = Stage("Path/to/Image")
+var down = Filter((2, 2), (2, 2), "max")
+var kernel = Filter((3, 3), (1, 1), 
+                   ((1/16, 1/8, 1/16),
+                   (1/8, 1/4, 1/8),
+                   (1/16, 1/8, 1/16))
+                   )
+for(i <- 0 until 2){
+	var blur = img ** filter
+	var reduce = blur ** down
+	img = reduce
+}
+img.store_image("gaussian_pyramid")
+\end{lstlisting}
+\end{minipage}\hspace{0.2in}
+\begin{minipage}{.35\textwidth}
+\begin{tabular}{r  |r} 
+\toprule
+%\hline\hline %inserts double horizontal lines
+Stage  & Computation \\  % inserts table
+%heading
+\hline % inserts single horizontal line
+$I$      &  $Input \ Image$\\
+$blur_0$ &  $\frac{1}{16}\left[ \begin{smallmatrix} 1 & 2 & 1 \\ 2 & 4 & 2 \\ 1 & 2 & 1\end{smallmatrix} \right]$  \\ % inserting body of the table
+$down_0$ & $\frac{I}{4}\                                   $\\
+$blur_1$ &  $\frac{1}{16}\left[ \begin{smallmatrix} 1 & 2 & 1 \\ 2 & 4 & 2 \\ 1 & 2 & 1\end{smallmatrix} \right]$\\
+$down_1$ & $\frac{I}{16}\                                $ \\ 
+\hline %inserts single line
+\end{tabular}
+
+\captionof{table}{Computations}
+\label{tab:gaussdag}
+\end{minipage}\hspace{-0.2in}
+\begin{minipage}{.15\textwidth}
+%\captionsetup{justification   = raggedright,
+%	singlelinecheck = false}
+\includegraphics[scale=0.4]{figures/gausspyr.eps}
+\captionof{figure}{DAG}
+\label{fig:gaussdag}
+\end{minipage}

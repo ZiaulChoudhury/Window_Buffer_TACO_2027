@@ -1,0 +1,24 @@
+\setlength{\tabcolsep}{6pt}
+\renewcommand{\arraystretch}{1.5}
+\begingroup
+\begin{table}[]\scriptsize
+\begin{tabular}{lllcll}
+\hline
+\textbf{Benchmarks} & \multicolumn{1}{c}{\textbf{\begin{tabular}[c]{@{}c@{}}Number of cycles\\ (1024 X 1024)\end{tabular}}} & \multicolumn{1}{c}{\textbf{\begin{tabular}[c]{@{}c@{}}Initialization\\ Latency (cycles)\end{tabular}}} & \multicolumn{1}{l}{\textbf{FPS}} & \multicolumn{1}{c}{\textbf{\begin{tabular}[c]{@{}c@{}}Throughput \\ (MPix/sec)\end{tabular}}} & \textbf{PR} \\ \hline
+Canny Edge & 1048701 & 4227 & 190.71 & 199.97 & \multicolumn{1}{r}{1.016} \\
+Harris Corner detection & 1048764 & 4290 & 190.70 & 199.96 & \multicolumn{1}{r}{1.012} \\
+Multiscale interpolation & 4194447 & 8281 & 47.68 & 49.99 & \multicolumn{1}{r}{1.01} \\
+Unsharp Mask & 1048638 & 2113 & 190.71 & 199.97 & \multicolumn{1}{r}{1.01} \\
+Sobel Filter & 1048659 & 2134 & 190.71 & 199.97 & \multicolumn{1}{r}{1.006} \\
+Gaussian Pyramid & 1048680 & 7798 & 190.72 & 199.9 & 16.50 \\
+Laplacian Pyramid & 16779195 & 12557 & 47.68 & 49.99 & 16.79 \\
+Pyramid Blending & 16779531 & 12578 & 47.67 & 49.98 & 16.79 \\
+Camera pipeline & 1049184 & 7792 & 192.62 & 199.88 & 1.03 \\
+Optical Flow & 1048785 & 4311 & \multicolumn{1}{l}{190.69} & 199.96 & 1.02 \\
+Local Laplacain & 1794240 & 7176 & \multicolumn{1}{l}{55.73} & 58.44 & 1.71 \\
+Stereo Vision & 1103593 & 9530 & \multicolumn{1}{l}{90.61} & 95.01 & 1.06 \\ \hline
+\end{tabular}
+\caption{Throughput from the framework when data is fed at 1 pix/cyc}
+\label{table:hardware_comparison}
+\end{table}
+

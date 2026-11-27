@@ -1,0 +1,32 @@
+
+\setlength{\tabcolsep}{6pt}
+\renewcommand{\arraystretch}{1.5}
+\begingroup
+\begin{table}[]\scriptsize
+\begin{tabular}{crrr}
+\hline
+\multirow{2}{*}{\textbf{Benchmark}} & \multicolumn{3}{c}{\textbf{Throughput (MPix/sec)}} \\
+ & \multicolumn{1}{c}{\textbf{Flowpix}} & \multicolumn{1}{c}{\textbf{Darkroom}} & \multicolumn{1}{c}{\textbf{Polymage}} \\ \hline
+Edge detection & 999.85 & 12 & \multicolumn{1}{l}{} \\
+Corner detection & 199.96 & 78 & 175.199 \\
+Multiscale interpolation & 49.99 & \multicolumn{1}{l}{} & 116 \\
+Camera pipeline & 199.88 & 7.5 & 71.51 \\
+Optical Flow & 199.96 & 7.8 & \multicolumn{1}{l}{} \\ \hline
+\end{tabular}
+\caption{}
+\label{throughput-comparison}
+\end{table}
+
+% Please add the following required packages to your document preamble:
+% \usepackage{multirow}
+\begin{table}[]\scriptsize
+\begin{tabular}{ccr}
+\hline
+\multirow{2}{*}{\textbf{Benchmark}} & \multicolumn{2}{c}{\textbf{Throughput (MPix/sec)}} \\
+ & \textbf{Flowpix} & \multicolumn{1}{c}{\textbf{Rigel}} \\ \hline
+Gaussian Pyramid & \multicolumn{1}{r}{1199.88} & 430 \\
+Optical Flow & \multicolumn{1}{r}{199.96} & 165
+\end{tabular}
+\caption{}
+\label{throughput-comparison}
+\end{table}

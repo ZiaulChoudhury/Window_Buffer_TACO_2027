@@ -1,0 +1,15 @@
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{1.5}
+\begingroup
+\begin{table}\scriptsize
+\begin{tabular}{ll|ccc|c|}
+\cline{3-6}
+\textbf{}                                                                                & \multicolumn{1}{c|}{\textbf{}}              & \multicolumn{3}{c|}{\textbf{FlowPix}}                                                                                                                                                                                                            & \textbf{IPPro}                                                \\ \hline
+\multicolumn{1}{|l|}{\textbf{\begin{tabular}[c]{@{}l@{}}Micro\\ Benchmark\end{tabular}}} & \multicolumn{1}{c|}{\textbf{Description}}   & \multicolumn{1}{c|}{\textbf{\begin{tabular}[c]{@{}c@{}}Control \\ Cycles\end{tabular}}} & \multicolumn{1}{c|}{\textbf{\begin{tabular}[c]{@{}c@{}}Compute\\ Cycles\end{tabular}}} & \textbf{\begin{tabular}[c]{@{}c@{}}Latency\\ $\mu s$\end{tabular}} & \textbf{\begin{tabular}[c]{@{}c@{}}Latency\\ $\mu s$\end{tabular}} \\ \hline
+\multicolumn{1}{|l|}{\textbf{CONV}}                                                      & A single 3x3 Gaussian filter                       & \multicolumn{1}{c|}{168}                                                                & \multicolumn{1}{c|}{22}                                                                & 0.76                                                          & 0.14                                                          \\ \hline
+\multicolumn{1}{|l|}{\textbf{POLY}}                                                      & Degree-2 polynomial with non-zero constants & \multicolumn{1}{c|}{68}                                                                 & \multicolumn{1}{c|}{5}                                                                 & 0.29                                                          & 3.29.                                                          \\ \hline
+\multicolumn{1}{|l|}{\textbf{FIR}}                                                       & 5-tap Finite Impulse Response Filter        & \multicolumn{1}{c|}{116}                                                                & \multicolumn{1}{c|}{18}                                                                & 0.53                                                          & 5.34                                                          \\ \hline
+\end{tabular}
+\caption{Comparison of FlowPix with IPPro.}
+\label{table:ippro}
+\end{table}

@@ -1,0 +1,17 @@
+\setlength{\tabcolsep}{6pt}
+\renewcommand{\arraystretch}{1.5}
+\begingroup
+\begin{table}[h]\scriptsize
+\begin{tabular}{lcccc}
+\hline
+                                      & \textbf{\begin{tabular}[c]{@{}c@{}}Throughput\\ GOps/Sec\end{tabular}}           & \textbf{\begin{tabular}[c]{@{}c@{}}Performance \\ Density\\ GOps/KLUTs\end{tabular}} & \textbf{\begin{tabular}[c]{@{}c@{}}Precision\\ Fixed-Point\end{tabular}}           & \textbf{\begin{tabular}[c]{@{}c@{}}Frequency\\ MHz\end{tabular}}               \\ \hline
+\multicolumn{1}{l|}{\textbf{AlexNet}} & 1200                                                                             & 5.38                                                                                 & 16 bits=8,8                                                                        & 166                                                                            \\ \cline{1-1}
+\multicolumn{1}{l|}{\textbf{VGG-16}}  & 1025                                                                             & 4.60                                                                                 & 16 bits=8,8                                                                        & 166                                                                            \\ \hline
+                                      & \textbf{\begin{tabular}[c]{@{}c@{}}Execution\\ Kilo Cycles \\ (EC)\end{tabular}} & \textbf{\begin{tabular}[c]{@{}c@{}}Memory\\ Kilo Cycles \\ (MC)\end{tabular}}        & \textbf{\begin{tabular}[c]{@{}c@{}}Theoretical\\ Kilo Cycles \\ (TC)\end{tabular}} & \textbf{\begin{tabular}[c]{@{}c@{}}Pipeline \\ Rate\\ (EC+MC)/TC\end{tabular}} \\ \hline
+\multicolumn{1}{l|}{\textbf{AlexNet}} & 1096                                                                             & 112                                                                                  & 856                                                                                & 1.45                                                                           \\ \cline{1-1}
+\multicolumn{1}{l|}{\textbf{VGG-16}}  & 7046                                                                             & 431                                                                                  & 5149                                                                               & 1.44                                                                           \\ \hline
+\end{tabular}
+\caption{The table lists the Execution Cycles (EC), Memory Cycles (MC) and Theoretical Cycles (TC) required by our overlay to process various networks. The pipeline rate (PR) to process each network is also reported. }
+\label{tab:scale_cnn}
+\end{table}
+\endgroup

@@ -1,0 +1,9 @@
+\begin{abstract}
+Window generators are fundamental hardware modules that assemble overlapping data windows from streaming input source, typically required for the efficient execution of sliding-window operations in image processing and machine learning accelerators. They ensure that data is fed into computational kernels (such as convolutions) in the right format and sequence, enabling high throughput and parallelism in FPGA-based spatial accelerators.
+Traditional window generators employ row-major or column-major buffering strategies that scale BRAM requirements linearly with the parallelism factor, limiting scalability as data parallelism increases. 
+
+The paper presents a novel scalable window generator architecture employing a hybrid column-row traversal strategy. The decoupling of memory usage from parallelism factor enables scalable, memory-efficient spatial accelerators. The memory savings free on-chip BRAM for other critical functions, improving overall accelerator performance and adaptability for diverse workloads and FPGA platforms.
+
+Experimental results on Virtex-7-690t FPGA demonstrate that the design achieves near-constant BRAM utilization independent of parallelism, achieving up to 75 times reduction in BRAM consumption compared state-of-the-art at a parallelism factor of 512 with a 9x9 kernel. Logic utilization shows moderate increases in LUTs and flip-flops at low parallelism but becomes more efficient at higher parallelism levels.
+\end{abstract}
+
