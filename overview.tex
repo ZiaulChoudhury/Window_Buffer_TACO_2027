@@ -66,7 +66,7 @@ N_{\text{hyb}} = \min_{\text{mode}} \left\lceil \frac{W_{\text{hyb}}}{W_{\mathrm
 \end{equation}
 
 \textbf{Consequences:} (1)~$P$ does not appear in $W_{\text{hyb}}$ or $D_{\text{hyb}}$; (2)~$W_{\text{hyb}}$ is typically $8$--$36$\,bits with depth hundreds to thousands---the regime of BRAM depth modes \emph{and} of common SRAM block shapes (e.g., 8--32\,b $\times$ 256--2K words~\cite{guthaus2016openram}).
-The buffered pixel volume is still $\Theta(K\cdot I_c\cdot d)$ bits; the contribution is decoupling the \emph{number of memory blocks} from parallelism via block shape.
+The buffered input volume is still $\Theta(K\cdot I_c\cdot d)$ bits; the contribution is decoupling the \emph{number of memory blocks} from parallelism via block shape.
 Table~\ref{tab:bram_comparison} instantiates~\eqref{eq:nrow}--\eqref{eq:nhyb} with FPGA BRAM modes as one concrete catalog (parenthetical values are $N_{\text{blk}}$).
 
 \begin{table}[!t]

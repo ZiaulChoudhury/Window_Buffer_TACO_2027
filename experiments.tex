@@ -4,7 +4,7 @@ The BRAM results instantiate the memory-block tiling model of~\eqref{eq:nbram}; 
 
 \paragraph{Reference baseline.}
 Unless noted otherwise, \emph{Reference} denotes a row-major sliding-window generator in the style of Stitt et al.~\cite{stitt2018window}: $(K{-}1)$ line buffers of word width $P\cdot d$ and depth $I_c/P$.
-We implement this organization in the same Bluespec/Vivado flow as our design, with matched $K$, $P$, $d{=}8$, and image width, so LUT/FF/BRAM counts are directly comparable.
+We implement this organization in the same Bluespec/Vivado flow as our design, with matched $K$, $P$, $d{=}8$, and input width, so LUT/FF/BRAM counts are directly comparable.
 Reported BRAM numbers are Vivado PPnR block counts (not asymptotic bit capacity).
 
 \paragraph{Platform.}
