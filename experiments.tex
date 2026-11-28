@@ -1,6 +1,6 @@
 \section{Experimental Results}
-We evaluate (i)~post-place-and-route (PPnR) resource and frequency scaling of the window generator versus a row-major reference, and (ii)~end-to-end convolution runtime on a PCIe-attached Virtex-7 board.
-We also report pipeline efficiency on image-processing and CNN layer shapes.
+We evaluate the window FU on an FPGA as a concrete hard-memory substrate---(i)~PPnR resource and frequency scaling versus a row-major reference, and (ii)~end-to-end convolution on a PCIe-attached Virtex-7 board---and report pipeline efficiency on image-processing and CNN layer shapes.
+The BRAM results instantiate the cut-tiling model of~\eqref{eq:nbram}; the same interface is intended for SRAM-backed integration in a CPU memory system.
 
 \paragraph{Reference baseline.}
 Unless noted otherwise, \emph{Reference} denotes a row-major sliding-window generator in the style of Stitt et al.~\cite{stitt2018window}: $(K{-}1)$ line buffers of word width $P\cdot d$ and depth $I_c/P$.

@@ -6,72 +6,73 @@
 \end{figure*}
 
 \section{Hybrid Column--Row Streaming}
-A spatial accelerator processes $K \times K$ windows over 2D slices of a tensor while receiving $P$ elements per cycle from off-chip memory. Efficient generation of $P$ computation windows per cycle under this bandwidth constraint critically depends on the streaming and buffering strategy employed inside the accelerator. Traditional schemes use either row-major or column-major streaming. Row-major streams horizontal strips of $P$ elements across multiple columns per cycle, while column-major streams vertical strips of $P$ elements across multiple rows. Stitt-style row-major generators keep $K$ full-row FIFOs with word width $P \times d$ bits, where $d$ is the element bit-width, so that $K$ rows are resident to form each $K \times K$ window as new pixels arrive~\cite{stitt2018window}. These wide, shallow buffers lead to poor BRAM packing and high on-chip memory consumption, especially as $P$ grows large.
+A spatial accelerator---or a CPU-side window FU---processes $K \times K$ windows over 2D slices of a tensor while receiving $P$ elements per cycle.
+Efficient generation of $P$ windows per cycle under this bandwidth constraint depends on the streaming and buffering strategy.
+Traditional schemes use row-major or column-major streaming.
+Stitt-style row-major generators keep $K$ full-row FIFOs with word width $P \times d$ bits, where $d$ is the element bit-width~\cite{stitt2018window}.
+These \emph{wide--shallow} buffers map poorly onto hard on-chip memory cuts as $P$ grows.
 
-To address this, we propose a hybrid column--row traversal scheme. It streams \emph{column strips of height $P$} in horizontal sweeps across the slice (left to right). Rather than buffering full rows of width proportional to $P$, the design stores only a vertical context of $(K-1)$ elements \emph{per column}, across all $I_c$ columns of the slice. This yields a much narrower BRAM word and better packing, while steady-state throughput stays $P$ windows per cycle: newly streamed elements are consumed immediately and only the overlap is retained.
+To address this, we propose a hybrid column--row traversal.
+It streams column strips of height $P$ in horizontal sweeps (left to right) and stores only a vertical context of $(K-1)$ elements \emph{per column} across all $I_c$ columns.
+The resulting \emph{narrow--deep} buffer packs into far fewer physical cuts, while steady-state throughput remains $P$ windows per cycle.
 
-In every cycle, the accelerator produces $P$ windows that are vertically aligned in the $Y$ direction. Successive cycles advance this bunch horizontally in $X$, sweeping the slice from left to right. Vertical parallelism and horizontal traversal are thus combined in one schedule.
+In every cycle, the FU produces $P$ windows aligned in $Y$; successive cycles advance the bunch in $X$.
+Vertical parallelism and horizontal traversal share one schedule, independent of whether the surrounding platform is an FPGA fabric or a CPU memory hierarchy.
 
-\subsection{Quantitative Analysis: Row-Major vs. Hybrid Approach}
+\subsection{Mapping onto Hard Memory Cuts (FPGA and CPU)}
 
-To quantify the BRAM advantage, we map both organizations onto FPGA BRAM primitives and compare against the row-major window generator of Stitt et al.~\cite{stitt2018window}.
-Throughout, $I_c$ denotes slice \emph{width} (columns); image sizes in Table~\ref{tab:bram_comparison} are width$\times$height.
-The analytical depths below size each design to a given $I_c$; a synthesized generator may use a fixed $W_{\max}\ge I_c$, which only increases hybrid depth (and cannot introduce a dependence on $P$).
-
-Modern FPGAs provide 18-Kb and 36-Kb BRAM blocks with fixed width--depth modes (e.g., 18-bit~$\times$~2048-deep or 72-bit~$\times$~512-deep). For a logical memory of width $W$ bits and depth $D$ entries, a standard packing estimate is
+Both FPGA BRAMs and ASIC/CPU SRAM macros are physical arrays characterized by a word width $W_{\mathrm{mode}}$ and a depth $D_{\mathrm{mode}}$ (often with a small catalog of legal modes).
+Mapping a logical buffer of width $W$ and depth $D$ onto such cuts is a standard tiling estimate
 \begin{equation}
 \label{eq:nbram}
-N_{\text{BRAM}} = \min_{\text{mode}} \left\lceil \frac{W}{W_{\text{mode}}} \right\rceil \times \left\lceil \frac{D}{D_{\text{mode}}} \right\rceil
+N_{\text{cut}} = \min_{\text{mode}} \left\lceil \frac{W}{W_{\text{mode}}} \right\rceil \times \left\lceil \frac{D}{D_{\text{mode}}} \right\rceil .
 \end{equation}
-where $W_{\text{mode}}$ and $D_{\text{mode}}$ are the width and depth of each BRAM mode. Tools may pack slightly better or worse; we use~\eqref{eq:nbram} as an analytical model and report Vivado PPnR block counts in the evaluation.
+On Xilinx-style FPGAs the modes are familiar 18\,Kb/36\,Kb BRAM organizations (e.g., 18-bit$\times$2048, 36-bit$\times$1024, 72-bit$\times$512).
+In CPU/ASIC flows the same role appears as \emph{memory-compiler macros}: OpenRAM, for example, generates SRAMs from a word size and a number of words (depth), and open SkyWater~130\,nm / RISC-V SoC libraries ship concrete cuts such as 32-bit$\times$256-word and 8-bit$\times$1024-word blocks~\cite{guthaus2016openram}.
+Commercial foundry compilers likewise export finite menus of (width, depth, port) SRAMs rather than arbitrary rectangles.
+We therefore treat~\eqref{eq:nbram} as a \emph{platform-neutral} cost model; FPGA BRAM counts in Section~\ref{sec:perf_eval} instantiate it on one important substrate, while the hybrid geometry is chosen so that the same $N_{\text{cut}}$ stays nearly flat in~$P$ on any similarly quantized memory.
+
+Throughout, $I_c$ is slice width; Table~\ref{tab:bram_comparison} uses width$\times$height.
+Analytical depths size each design to a given $I_c$ (a synthesized FU may use $W_{\max}\ge I_c$, which cannot re-introduce a dependence on~$P$).
 
 \subsubsection{Row-Major Streaming (Stitt et al.)}
 
-In the conventional row-major approach~\cite{stitt2018window}, $K$ row FIFOs hold the rows that participate in a $K \times K$ window. Each FIFO has width
+In the conventional row-major approach~\cite{stitt2018window}, $K$ row FIFOs hold the rows of a $K \times K$ window. Each FIFO has width
 \begin{equation}
 W_{\text{row}} = P \times d
 \end{equation}
 and depth
 \begin{equation}
-D_{\text{row}} = \left\lceil \frac{I_c}{P} \right\rceil
+D_{\text{row}} = \left\lceil \frac{I_c}{P} \right\rceil .
 \end{equation}
-where $P$ is the number of pixels streamed per cycle, $d$ is the element bit-width, and $I_c$ is the slice width. With $K$ independent row memories, the BRAM count is
+With $K$ independent row memories,
 \begin{equation}
 \label{eq:nrow}
 N_{\text{row}} = K \times \min_{\text{mode}} \left\lceil \frac{W_{\text{row}}}{W_{\text{mode}}} \right\rceil \times \left\lceil \frac{D_{\text{row}}}{D_{\text{mode}}} \right\rceil .
 \end{equation}
-
-\textbf{Critical observation:} The multiplicative factor $K$ sits \emph{outside} the per-FIFO packing term. Because BRAMs are depth-rich but width-limited, wide words of width $P \times d$ pack poorly, so $N_{\text{row}}$ grows linearly (or worse) with $P$.
+The factor $K$ sits outside the per-FIFO term.
+Wide words $P\times d$ force many parallel cuts on width-limited modes, so $N_{\text{row}}$ grows with~$P$ on BRAMs and on narrow-word SRAM catalogs alike.
 
 \subsubsection{Hybrid Column--Row Streaming (This Work)}
 
-The hybrid scheme stores a $(K-1)$-element vertical context for \emph{each} of the $I_c$ columns; the incoming strip of height $P$ is concatenated with that context to form an aggregate, then only the newest $(K-1)$ elements are written back. The logical buffer therefore has width
+The hybrid scheme stores a $(K-1)$-element context per column.
+Logical width and depth are
 \begin{equation}
-W_{\text{hyb}} = (K-1) \times d
+W_{\text{hyb}} = (K-1) \times d, \qquad D_{\text{hyb}} = I_c ,
 \end{equation}
-and depth
-\begin{equation}
-D_{\text{hyb}} = I_c ,
-\end{equation}
-and the BRAM count is a \emph{single} packed memory
+and the cut count is a single packed memory
 \begin{equation}
 \label{eq:nhyb}
 N_{\text{hyb}} = \min_{\text{mode}} \left\lceil \frac{W_{\text{hyb}}}{W_{\text{mode}}} \right\rceil \times \left\lceil \frac{D_{\text{hyb}}}{D_{\text{mode}}} \right\rceil .
 \end{equation}
 
-\textbf{Two consequences follow:}
-\begin{enumerate}
-\item \textbf{No $P$-fold row replication:} $K$ no longer multiplies $P$-wide FIFOs. Parallelism $P$ does not appear in $W_{\text{hyb}}$ or $D_{\text{hyb}}$.
-\item \textbf{Better BRAM packing:} The narrow-and-deep shape ($W_{\text{hyb}}$ typically $8$--$36$~bits, $D_{\text{hyb}}=I_c$ often $256$--$2048$) matches BRAM modes far better than wide-shallow $P\times d$ words.
-\end{enumerate}
-
-\textbf{Scaling behavior (key claim):} For fixed $K$ and $I_c$, increasing $P$ raises $N_{\text{row}}$ approximately linearly or worse, while $N_{\text{hyb}}$ stays nearly constant (modulo BRAM quantization).
-Reuse storage remains $\Theta(K \cdot I_c \cdot d)$ bits in both organizations (hybrid keeps $(K-1)I_c d$ context bits; the reference keeps $K$ full rows). The contribution is \textbf{decoupling FPGA BRAM \emph{block count} from parallelism} via buffer geometry.
-Table~\ref{tab:bram_comparison} instantiates~\eqref{eq:nrow}--\eqref{eq:nhyb} on representative sizes (parenthetical values are $N_{\text{BRAM}}$).
+\textbf{Consequences:} (1)~$P$ does not appear in $W_{\text{hyb}}$ or $D_{\text{hyb}}$; (2)~$W_{\text{hyb}}$ is typically $8$--$36$\,bits with depth hundreds to thousands---the regime of BRAM depth modes \emph{and} of common SRAM macros (e.g., 8--32\,b $\times$ 256--2K words~\cite{guthaus2016openram}).
+Reuse storage remains $\Theta(K\cdot I_c\cdot d)$ bits; the contribution is decoupling \emph{physical cut count} from parallelism via geometry.
+Table~\ref{tab:bram_comparison} instantiates~\eqref{eq:nrow}--\eqref{eq:nhyb} with FPGA BRAM modes as a concrete cut catalog (parenthetical values are $N_{\text{cut}}$).
 
 \begin{table}[!t]
 \centering
-\caption{Analytical BRAM packing for row-major vs.\ hybrid (width$\times$height; $I_c=$~width).}
+\caption{Analytical packing on FPGA BRAM modes (one hard-cut catalog); width$\times$height with $I_c=$~width.}
 \label{tab:bram_comparison}
 \begin{tabular}{ccccc}
 \hline

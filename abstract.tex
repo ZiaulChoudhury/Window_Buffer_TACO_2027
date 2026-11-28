@@ -1,12 +1,11 @@
 \begin{abstract}
-Window generators are fundamental hardware modules that assemble overlapping data windows from a streaming input source, typically required for efficient sliding-window operations in image processing and machine learning accelerators.
-They feed computational kernels (such as convolutions) in the correct format and order, enabling high throughput and parallelism in FPGA-based spatial accelerators.
-Traditional window generators use row-major or column-major buffering whose \emph{BRAM block} requirements grow with the parallelism factor~$P$, limiting scalability as data parallelism increases.
+Window generators assemble overlapping data windows from a streaming input and are a recurring building block in image processing, stencil, and machine-learning pipelines---whether the surrounding system is an FPGA spatial accelerator or a CPU SoC with a dedicated functional unit.
+Traditional designs buffer full rows (or columns) at word width proportional to the parallelism factor~$P$.
+When those buffers are mapped onto \emph{hard} on-chip memory cuts---FPGA BRAMs or ASIC/CPU SRAM macros that expose fixed word-width$\times$depth organizations---the number of physical cuts grows with~$P$, limiting scalability.
 
-This paper presents a scalable window generator that employs a hybrid column--row traversal.
-By reshaping the on-chip buffer from wide--shallow to narrow--deep, the design keeps BRAM \emph{block count} nearly constant as~$P$ grows, while preserving the same asymptotic reuse storage of $(K{-}1)\times I_c\times d$~bits.
-The resulting BRAM savings free on-chip memory for other datapath functions and improve adaptability across workloads and FPGA platforms.
+This paper presents a hybrid column--row window generator that stores only a narrow vertical overlap, yielding a \emph{narrow--deep} logical buffer whose cut count stays nearly independent of~$P$, while preserving the usual $\Theta(K\cdot I_c\cdot d)$ bits of reuse state.
+The same geometry matches depth-oriented BRAM modes on FPGAs and compiler-generated SRAM macros used in CPU/ASIC flows.
 
-Post-place-and-route results on a Virtex-7 XC7VX690T show near-constant BRAM utilization independent of parallelism, with up to a $75\times$ reduction in BRAM blocks versus a row-major reference window generator at $P{=}512$ with a $9\times9$ kernel.
-Logic utilization shows a modest LUT/FF overhead at low parallelism that diminishes---and often reverses---at high parallelism.
+We evaluate the architecture as a first-class window FU: post-place-and-route on a Virtex-7 XC7VX690T shows up to a $75\times$ reduction in BRAM blocks versus a row-major reference at $P{=}512$ ($9\times9$), with modest LUT/FF overhead at low~$P$ that often reverses at high~$P$.
+The formulation and interface are intentionally platform-agnostic so the same FU can be integrated into a CPU memory hierarchy in addition to FPGA fabrics.
 \end{abstract}

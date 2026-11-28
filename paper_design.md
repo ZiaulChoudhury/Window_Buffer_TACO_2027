@@ -330,6 +330,7 @@ Avoid claiming speedup from “MLIR” alone.
 | 2026-11-28 | First-pass paper formatting notes (claims, cites, experiments) |
 | 2026-11-28 | §5: prefer Near_Mem/TCM-class coupling; added §5.2 CPU↔window-buffer insights |
 | 2026-11-28 | Journal title: *A Scalable Window Generator with Near-Constant Buffer Cost and Its Integration with a CPU Memory System* |
+| 2026-11-28 | Infused dual-platform framing (FPGA BRAM + CPU/ASIC SRAM cuts) in abstract, intro, §2, related, experiments, conclusion |
 
 ---
 
