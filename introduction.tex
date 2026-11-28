@@ -2,13 +2,14 @@
 
 The increasing complexity and throughput requirements of modern spatial accelerators have intensified the need for efficient data-handling mechanisms \cite{xu2024samt,oliveira2021damov}. Modern spatial accelerators consist of hundreds of processing elements with local memories interconnected through network-on-chip structures, where data movement has become a critical performance bottleneck \cite{arteris2025movement,oliveira2021damov}. Many spatial architectures rely on \textit{window-based data access}, where multiple overlapping data windows are generated from a continuous input stream \cite{stitt2018window}. This access pattern is fundamental to streaming applications including image and signal processing, stencil computations, and matrix-based transforms \cite{stencilflow2021,ujjainkar2023,dematteis2017patterns}. Specialized buffering mechanisms such as line buffers are employed to handle windowed data access patterns efficiently in these systems \cite{ujjainkar2023}. The efficiency of the window generation stage directly impacts overall system throughput, on-chip memory utilization, and scalability \cite{xu2024samt,stitt2018window}. Window generation architectures can achieve significant throughput improvements, with scalable designs supporting data rates exceeding 330~GB/s for sliding-window applications \cite{stitt2018window}. Proper orchestration of window generation and buffering strategies is essential for achieving high memory bandwidth utilization while maintaining system scalability \cite{traub2019efficient,dematteis2017patterns}.
 
-The same windowing problem appears when a \emph{window functional unit} is attached to a general-purpose CPU: the core (or a DMA engine) must feed strips and consume windows through the memory system, while the FU’s overlap store competes for scarce on-chip SRAM.
-In both settings the bottleneck is not only \emph{how many bits} of reuse state are required---classically $\Theta(K\cdot I_c\cdot d)$ for a $K\times K$ window over width $I_c$---but \emph{how those bits are shaped} when mapped onto physical memory cuts.
+The same need arises when a window generator is placed next to a general-purpose CPU as a dedicated functional unit (FU).
+The CPU (or DMA) delivers input pixels and reads assembled windows through the memory system, and the FU must keep a small on-chip buffer of recently seen pixels so that neighboring windows can share data.
+For a $K\times K$ window over an image of width $I_c$ and element width $d$, that buffer holds on the order of $K\cdot I_c\cdot d$ bits either way; what changes---and what this paper targets---is the \emph{block shape} of the buffer (word width versus depth) when it is built from physical on-chip memory blocks.
 
-Hard on-chip memories, whether FPGA block RAMs or ASIC/CPU SRAM macros from a memory compiler, are fundamentally word-width$\times$depth arrays with a limited menu of efficient aspect ratios~\cite{guthaus2016openram}.
-FPGAs make the issue vivid: logic scales much faster than BRAM across device classes (Table~\ref{tab:fpga_resources}), so window buffers that inflate BRAM count with parallelism~$P$ become the limiter.
-CPU and SoC flows face an analogous constraint when a dedicated FU is backed by compiler-generated or catalog SRAM cuts (for example, OpenRAM-style macros specified as $32\times256$ or $8\times1024$ word$\times$depth organizations~\cite{guthaus2016openram}, and open SkyWater~130\,nm SRAM blocks used in RISC-V SoCs with similar narrow-word, multi-hundred-row shapes).
-Wide--shallow logical buffers force many parallel cuts or awkward banking; narrow--deep buffers align with the cuts these substrates prefer.
+Those physical memories are organized as arrays with a word width and a depth---their own block shapes.
+FPGA block RAMs offer a fixed set of width--depth modes (Table~\ref{tab:fpga_resources} recalls how scarce BRAM is relative to logic on large devices).
+CPU and SoC designs use on-chip SRAM blocks with the same kind of organization: a chosen word size and a number of words, such as 32-bit$\times$256 or 8-bit$\times$1024 in open RISC-V / SkyWater libraries and tools such as OpenRAM~\cite{guthaus2016openram}.
+In both worlds, a \emph{wide, shallow} buffer (word width growing with parallelism~$P$) needs many parallel memory blocks, while a \emph{narrow, deep} block shape fits the memories that are already common on FPGAs and in CPU SRAM catalogs.
 
 \begin{table*}[t]
 \centering
@@ -25,12 +26,11 @@ Virtex VU19P & 4,085,760 & 16.85$\times$ & 8,171,520 & 16.85$\times$ & 3,840 & 2
 \end{tabular}
 \end{table*}
 
-In many streaming accelerators, the window generation stage already consumes a large share of on-chip storage \cite{Kumar2022ResourcesPowerEfficientFPGA}, crowding out datapath state.
-Reducing that overhead---on FPGA fabrics \emph{and} as a CPU-integrated FU---frees capacity for deeper pipelines, larger tiles, or additional stages.
+In many accelerators the window buffer already uses a large fraction of on-chip storage \cite{Kumar2022ResourcesPowerEfficientFPGA}.
+Making that buffer cheaper in memory blocks---on an FPGA fabric or beside a CPU---leaves more memory for the rest of the pipeline.
 
-This paper introduces a scalable \emph{window-generator FU} based on hybrid column--row streaming.
-The design stores only a vertical overlap of width $(K{-}1)\cdot d$, producing a narrow--deep buffer whose physical cut count stays nearly constant as~$P$ grows, whether those cuts are FPGA BRAMs or SRAM macros in a CPU memory hierarchy.
-Maxima can be fixed at synthesis with runtime selection of kernel and slice width.
-We validate the microarchitecture with FPGA post-place-and-route as a concrete hard-memory substrate, and frame the same interface for integration along a RISC-V memory path---treating FPGA synthesis as one evaluation platform for a FU that is not FPGA-only.
+This paper presents a hybrid column--row window-generator FU that keeps only a narrow vertical overlap of width $(K{-}1)\cdot d$.
+The resulting narrow--deep block shape needs a nearly constant number of BRAM or SRAM blocks as~$P$ grows.
+We evaluate the design with FPGA post-place-and-route as one concrete platform, and we design the FU interface so the same unit can later be integrated into a CPU memory hierarchy.
 
 \input{overview}

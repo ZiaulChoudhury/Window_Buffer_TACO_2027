@@ -10,27 +10,26 @@ A spatial accelerator---or a CPU-side window FU---processes $K \times K$ windows
 Efficient generation of $P$ windows per cycle under this bandwidth constraint depends on the streaming and buffering strategy.
 Traditional schemes use row-major or column-major streaming.
 Stitt-style row-major generators keep $K$ full-row FIFOs with word width $P \times d$ bits, where $d$ is the element bit-width~\cite{stitt2018window}.
-These \emph{wide--shallow} buffers map poorly onto hard on-chip memory cuts as $P$ grows.
+These \emph{wide--shallow} block shapes map poorly onto hard on-chip memories as $P$ grows.
 
 To address this, we propose a hybrid column--row traversal.
 It streams column strips of height $P$ in horizontal sweeps (left to right) and stores only a vertical context of $(K-1)$ elements \emph{per column} across all $I_c$ columns.
-The resulting \emph{narrow--deep} buffer packs into far fewer physical cuts, while steady-state throughput remains $P$ windows per cycle.
+The resulting \emph{narrow--deep} block shape packs into far fewer physical memory blocks, while steady-state throughput remains $P$ windows per cycle.
 
 In every cycle, the FU produces $P$ windows aligned in $Y$; successive cycles advance the bunch in $X$.
 Vertical parallelism and horizontal traversal share one schedule, independent of whether the surrounding platform is an FPGA fabric or a CPU memory hierarchy.
 
-\subsection{Mapping onto Hard Memory Cuts (FPGA and CPU)}
+\subsection{Mapping onto Hard On-Chip Memories (FPGA and CPU)}
 
-Both FPGA BRAMs and ASIC/CPU SRAM macros are physical arrays characterized by a word width $W_{\mathrm{mode}}$ and a depth $D_{\mathrm{mode}}$ (often with a small catalog of legal modes).
-Mapping a logical buffer of width $W$ and depth $D$ onto such cuts is a standard tiling estimate
+FPGA BRAMs and the on-chip SRAM blocks used in CPU/SoC designs are physical arrays with a word width $W_{\mathrm{mode}}$ and a depth $D_{\mathrm{mode}}$ (a small catalog of legal block shapes).
+Mapping a logical buffer of width $W$ and depth $D$ onto such memories is a standard tiling estimate
 \begin{equation}
 \label{eq:nbram}
-N_{\text{cut}} = \min_{\text{mode}} \left\lceil \frac{W}{W_{\text{mode}}} \right\rceil \times \left\lceil \frac{D}{D_{\text{mode}}} \right\rceil .
+N_{\text{blk}} = \min_{\text{mode}} \left\lceil \frac{W}{W_{\mathrm{mode}}} \right\rceil \times \left\lceil \frac{D}{D_{\mathrm{mode}}} \right\rceil .
 \end{equation}
-On Xilinx-style FPGAs the modes are familiar 18\,Kb/36\,Kb BRAM organizations (e.g., 18-bit$\times$2048, 36-bit$\times$1024, 72-bit$\times$512).
-In CPU/ASIC flows the same role appears as \emph{memory-compiler macros}: OpenRAM, for example, generates SRAMs from a word size and a number of words (depth), and open SkyWater~130\,nm / RISC-V SoC libraries ship concrete cuts such as 32-bit$\times$256-word and 8-bit$\times$1024-word blocks~\cite{guthaus2016openram}.
-Commercial foundry compilers likewise export finite menus of (width, depth, port) SRAMs rather than arbitrary rectangles.
-We therefore treat~\eqref{eq:nbram} as a \emph{platform-neutral} cost model; FPGA BRAM counts in Section~\ref{sec:perf_eval} instantiate it on one important substrate, while the hybrid geometry is chosen so that the same $N_{\text{cut}}$ stays nearly flat in~$P$ on any similarly quantized memory.
+On Xilinx-style FPGAs the modes are the familiar 18\,Kb/36\,Kb BRAM organizations (e.g., 18-bit$\times$2048, 36-bit$\times$1024, 72-bit$\times$512).
+In CPU and SoC designs, dedicated SRAMs are likewise sized by word width and number of words---for example open RISC-V / SkyWater libraries and generators such as OpenRAM provide blocks like 32-bit$\times$256 and 8-bit$\times$1024~\cite{guthaus2016openram}.
+Equation~\eqref{eq:nbram} is therefore platform-neutral; FPGA BRAM counts in Section~\ref{sec:perf_eval} are one concrete instance, while the hybrid block shape keeps $N_{\text{blk}}$ nearly flat in~$P$ on any similarly organized memory.
 
 Throughout, $I_c$ is slice width; Table~\ref{tab:bram_comparison} uses width$\times$height.
 Analytical depths size each design to a given $I_c$ (a synthesized FU may use $W_{\max}\ge I_c$, which cannot re-introduce a dependence on~$P$).
@@ -48,10 +47,10 @@ D_{\text{row}} = \left\lceil \frac{I_c}{P} \right\rceil .
 With $K$ independent row memories,
 \begin{equation}
 \label{eq:nrow}
-N_{\text{row}} = K \times \min_{\text{mode}} \left\lceil \frac{W_{\text{row}}}{W_{\text{mode}}} \right\rceil \times \left\lceil \frac{D_{\text{row}}}{D_{\text{mode}}} \right\rceil .
+N_{\text{row}} = K \times \min_{\text{mode}} \left\lceil \frac{W_{\text{row}}}{W_{\mathrm{mode}}} \right\rceil \times \left\lceil \frac{D_{\text{row}}}{D_{\mathrm{mode}}} \right\rceil .
 \end{equation}
 The factor $K$ sits outside the per-FIFO term.
-Wide words $P\times d$ force many parallel cuts on width-limited modes, so $N_{\text{row}}$ grows with~$P$ on BRAMs and on narrow-word SRAM catalogs alike.
+Wide words $P\times d$ force many parallel blocks on width-limited modes, so $N_{\text{row}}$ grows with~$P$ on BRAMs and on narrow-word SRAM catalogs alike.
 
 \subsubsection{Hybrid Column--Row Streaming (This Work)}
 
@@ -60,19 +59,19 @@ Logical width and depth are
 \begin{equation}
 W_{\text{hyb}} = (K-1) \times d, \qquad D_{\text{hyb}} = I_c ,
 \end{equation}
-and the cut count is a single packed memory
+and the number of memory blocks for this single packed memory is
 \begin{equation}
 \label{eq:nhyb}
-N_{\text{hyb}} = \min_{\text{mode}} \left\lceil \frac{W_{\text{hyb}}}{W_{\text{mode}}} \right\rceil \times \left\lceil \frac{D_{\text{hyb}}}{D_{\text{mode}}} \right\rceil .
+N_{\text{hyb}} = \min_{\text{mode}} \left\lceil \frac{W_{\text{hyb}}}{W_{\mathrm{mode}}} \right\rceil \times \left\lceil \frac{D_{\text{hyb}}}{D_{\mathrm{mode}}} \right\rceil .
 \end{equation}
 
-\textbf{Consequences:} (1)~$P$ does not appear in $W_{\text{hyb}}$ or $D_{\text{hyb}}$; (2)~$W_{\text{hyb}}$ is typically $8$--$36$\,bits with depth hundreds to thousands---the regime of BRAM depth modes \emph{and} of common SRAM macros (e.g., 8--32\,b $\times$ 256--2K words~\cite{guthaus2016openram}).
-Reuse storage remains $\Theta(K\cdot I_c\cdot d)$ bits; the contribution is decoupling \emph{physical cut count} from parallelism via geometry.
-Table~\ref{tab:bram_comparison} instantiates~\eqref{eq:nrow}--\eqref{eq:nhyb} with FPGA BRAM modes as a concrete cut catalog (parenthetical values are $N_{\text{cut}}$).
+\textbf{Consequences:} (1)~$P$ does not appear in $W_{\text{hyb}}$ or $D_{\text{hyb}}$; (2)~$W_{\text{hyb}}$ is typically $8$--$36$\,bits with depth hundreds to thousands---the regime of BRAM depth modes \emph{and} of common SRAM block shapes (e.g., 8--32\,b $\times$ 256--2K words~\cite{guthaus2016openram}).
+The buffered pixel volume is still $\Theta(K\cdot I_c\cdot d)$ bits; the contribution is decoupling the \emph{number of memory blocks} from parallelism via block shape.
+Table~\ref{tab:bram_comparison} instantiates~\eqref{eq:nrow}--\eqref{eq:nhyb} with FPGA BRAM modes as one concrete catalog (parenthetical values are $N_{\text{blk}}$).
 
 \begin{table}[!t]
 \centering
-\caption{Analytical packing on FPGA BRAM modes (one hard-cut catalog); width$\times$height with $I_c=$~width.}
+\caption{Analytical packing on FPGA BRAM modes; width$\times$height with $I_c=$~width.}
 \label{tab:bram_comparison}
 \begin{tabular}{ccccc}
 \hline

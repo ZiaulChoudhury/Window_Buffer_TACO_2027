@@ -17,7 +17,7 @@ Recent work has also investigated holistic optimization frameworks for FPGA acce
 
 Compilers and overlays for image pipelines (e.g., FlowPix~\cite{flowpix2023}) improve mapping and locality for streaming operators, but typically retain a conventional row-oriented window abstraction underneath.
 
-In contrast, this work changes the \emph{streaming order and buffer geometry} itself: a \textbf{hybrid column--row traversal} keeps the number of hard memory \textbf{cuts} nearly constant as parallelism grows, rather than replicating wide row buffers per parallel lane.
-The same narrow--deep shape targets FPGA BRAM modes and the word$\times$depth SRAM macros used in CPU/ASIC compilers~\cite{guthaus2016openram}.
-We evaluate cut counts on an FPGA substrate and position the generator as a window FU that can also sit in a CPU memory hierarchy.
+In contrast, this work changes the \emph{streaming order and block shape} itself: a \textbf{hybrid column--row traversal} keeps the number of hard memory blocks nearly constant as parallelism grows, rather than replicating wide row buffers per parallel lane.
+The same narrow--deep block shape targets FPGA BRAM modes and the word$\times$depth SRAM blocks used in CPU SoCs~\cite{guthaus2016openram}.
+We evaluate memory-block counts on an FPGA substrate and position the generator as a window FU that can also sit in a CPU memory hierarchy.
 Runtime selection of kernel and slice width (within synthesized maxima) is similar in spirit to programmable buffers such as D-SWIM~\cite{shi2019}. 

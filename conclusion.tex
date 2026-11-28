@@ -1,7 +1,7 @@
 
 \section{Conclusion}
 
-We presented a hybrid column--row window-generator FU that keeps the number of hard on-chip memory \emph{cuts} nearly independent of parallelism~$P$ by using a narrow--deep overlap buffer, while retaining classical $(K{-}1)\times I_c\times d$ reuse storage.
-The geometry matches FPGA BRAM modes and the word$\times$depth SRAM macros common in CPU/ASIC flows; Virtex-7 PPnR is one substrate, showing up to $\approx 75\times$ fewer BRAM cuts than a matched row-major reference at $P{=}512$ ($9\times9$), with logic cost that is modest at low~$P$ and competitive or better at high~$P$.
+We presented a hybrid column--row window-generator FU that keeps the number of hard on-chip memory blocks nearly independent of parallelism~$P$ by using a narrow--deep block shape, while still holding the classical $(K{-}1)\times I_c\times d$ bits of window overlap.
+That shape matches FPGA BRAM modes and the word$\times$depth SRAM blocks common in CPU SoCs; Virtex-7 PPnR is one substrate, showing up to $\approx 75\times$ fewer BRAM blocks than a matched row-major reference at $P{=}512$ ($9\times9$), with logic cost that is modest at low~$P$ and competitive or better at high~$P$.
 Board-level speedups track replication until the PCIe link saturates, separating resource scalability from feed-path limits---a distinction that also motivates careful placement when the FU is integrated into a CPU memory hierarchy.
 Improving utilization on very small feature maps remains future work on scheduling and CPU-side integration.
