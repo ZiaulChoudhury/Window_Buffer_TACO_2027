@@ -6,7 +6,9 @@
 **Window RTL:** `processor/LineBuffer/paper_code/` (`linebuffer.bsv`, `merger.bsv`; [`code_walk.md`](../LineBuffer/paper_code/code_walk.md))  
 **CPU:** `processor/Piccolo/` + `processor/Piccolo/sdk/`  
 **Feed-driver notes (optional detail):** [`stream_pass_contract.md`](stream_pass_contract.md) — treat as the **host `stream_feed` + `__win_*` mock** brief, **not** a compiler-pass product.  
-**SoC plug-in POC:** [`../Piccolo/window_poc/README.md`](../Piccolo/window_poc/README.md) — MMIO `accel0` wrapping real **`mkLine`+`mkMerge`** (4×4 / K=3 / P=4); `__win_*` C demo checks all four 3×3 windows (**PASS**).
+**SoC plug-in POC:** [`../Piccolo/window_poc/README.md`](../Piccolo/window_poc/README.md) — MMIO `accel0` wrapping real **`mkLine`+`mkMerge`** (4×4 / K=3; P=4 and P=2); `__win_*` C demos check all four 3×3 windows (**PASS**).  
+**Stage 1 Near_Mem POC:** Stage2 `Window_Box` + custom-0 `win.*` via `.insn` (`-D ISA_WIN`); E4 **PASS** (see [`window_isa.md`](../Piccolo/window_poc/window_isa.md)).  
+**Experiment record:** [`../Piccolo/piccolo_experiments.md`](../Piccolo/piccolo_experiments.md) — configs, Piccolo diffs, cycle/stall tables.
 
 ---
 
