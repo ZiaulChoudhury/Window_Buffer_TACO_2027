@@ -118,18 +118,15 @@ Piccolo’s `Near_Mem_IFC` is documented as *near* the CPU (~1-cycle common case
 
 | Distance | Placement | Use |
 |----------|-----------|-----|
-| Closest | Custom insn / pipe FU | Skip for v1 (ISA + pipeline surgery) |
-| **Chosen direction** | **Near_Mem sibling / TCM-class** | Window unit beside D$; CPU hits a **private address range** (or thin ports) **without AXI round-trip** |
-| Farther | Fabric `accel0` | Easy hook exists; **not** primary if closeness is the claim |
+| **Chosen** | **Custom insn / window FU** | RISC-V `win.*` + C intrinsic `__win_*`; FU is `mkLine`+`mkMerge` |
+| Near | Near_Mem sibling (physical seat of the FU) | Operand fetch without fabric hop; **not** the software interface |
+| Farther | Fabric `accel0` | Bring-up harness only; must not be the programming model |
 
 **Intended topology:**
 
 ```
-CPU ── DMem_IFC ──┬── L1 D$ ──► fabric / DRAM
-                  └── Window unit (mkLine + mkMerge)
-                        ▲
-                        └── configure / put strip / get window
-                            decoded inside Near_Mem (no fabric hop)
+CPU ── decode win.* ──► Window FU (mkLine + mkMerge)
+    └── DMem_IFC ── L1 D$ ──► fabric / DRAM
 ```
 
 - Keep stream semantics (`configure` / strip / window); do **not** splice into cache-line refill.
@@ -331,6 +328,8 @@ Avoid claiming speedup from “MLIR” alone.
 | 2026-11-28 | §5: prefer Near_Mem/TCM-class coupling; added §5.2 CPU↔window-buffer insights |
 | 2026-11-28 | Journal title: *A Scalable Window Generator with Near-Constant Buffer Cost and Its Integration with a CPU Memory System* |
 | 2026-11-28 | Infused dual-platform framing (FPGA BRAM + CPU/ASIC SRAM cuts) in abstract, intro, §2, related, experiments, conclusion |
+| 2026-11-28 | Added `part2_design.md` — Part II stages, HW–SW contract, novelty, evaluation |
+| 2026-11-28 | Window FU is ISA + `__win_*` intrinsic (not MMIO-first) |
 
 ---
 
@@ -338,6 +337,8 @@ Avoid claiming speedup from “MLIR” alone.
 
 - Paper TeX: `processor/Window_Buffer_TACO_2027/paper.tex`
 - This design doc: `processor/Window_Buffer_TACO_2027/paper_design.md` (was under EuroPar_2026)
+- **Part II design (stages + novelty):** `processor/Window_Buffer_TACO_2027/part2_design.md`
+- **Stream legalization pass (independent of Piccolo stages):** `processor/Window_Buffer_TACO_2027/stream_pass_contract.md`
 - BSV (canonical): `processor/LineBuffer/paper_code/` (`linebuffer.bsv`, `merger.bsv`, `hardware.bsv`, `params.bsvh`)
 - Code walk (living): `processor/LineBuffer/paper_code/code_walk.md`
 - Piccolo SDK: `processor/Piccolo/sdk/README.md`

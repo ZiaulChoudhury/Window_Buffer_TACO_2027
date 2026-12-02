@@ -84,3 +84,29 @@ Three trends appear.
 (2)~\textbf{Resolution} helps utilization: the same generic filter is 98.6\% at $720\times480$ and 99.9\% at 8K.
 (3)~\textbf{Deep CNN layers} with tiny spatial maps underutilize the pipe: early AlexNet/VGG layers stay above $\approx$90--98\%, while Conv3 / Conv5\_3 fall to $\approx$71--73\% because streams are short relative to fill latency.
 We treat this as a limitation of host-fed strip schedules on small feature maps; improving steady-state occupancy for such layers is left to scheduling/compiler support beyond the scope of this FPGA microarchitecture study.
+
+\subsection{CPU Integration with Piccolo}
+\label{sec:cpu_integration}
+The FPGA results above validate the window generator as a standalone streaming FU.
+This subsection records our ongoing integration of the \emph{same} BSV modules with a RISC-V CPU, so that later measurements of feed cost, stalls, and utilization share one core and one stream contract.
+We will extend this subsection as the coupling moves from a memory-mapped harness toward a custom-instruction FU; the paragraphs below describe the setup that is working today.
+
+\paragraph{Piccolo.}
+We use Bluespec Piccolo, an open-source, synthesizable RISC-V core aimed at embedded and microcontroller-class systems~\cite{bluespec2018piccolo,schwartz2021bsc}.
+Piccolo implements a simple three-stage, in-order pipeline with separate instruction and data memory ports and is parameterized over standard unprivileged RISC-V options (base integer ISA plus common extensions)~\cite{waterman2019riscv}.
+Like the window generator, the CPU and its SoC harness are written in Bluespec SystemVerilog~\cite{nikhil2004bsv}.
+Our default simulation build is an RV32 configuration with atomics, compressed instructions, and integer multiply/divide (RV32ACIMU), cycle-accurate under Verilator, with a thin bare-metal SDK (Clang/LLD, UART, and a \texttt{tohost} exit path).
+The SoC fabric already exposes an optional accelerator slave port (\texttt{accel0}) at a fixed MMIO base; we reuse that slot as the first attachment point for the window buffer.
+
+\paragraph{Linking the window modules.}
+The generator's streaming path comprises the memory module (\texttt{mkLine}) and the combiner (\texttt{mkMerge}), with barrel shifters for strip alignment---the same pair exercised by our Bluesim testbench, without the convolution MAC trees used on the FPGA board.
+We instantiate both modules inside the existing \texttt{accel0} AXI4 slave wrapper and map a small register file at base address \texttt{0xC000\_2000}: configuration/status, a two-word \texttt{PUT} path that packs a vertical strip into \texttt{mkLine.put}, and a multi-beat \texttt{GET} path that drains windows from \texttt{mkMerge}.
+A short rule forwards \texttt{mkLine.get} into \texttt{mkMerge.put}, preserving the paper-code data path.
+Software talks to the unit through a thin C API (\texttt{\_\_win\_cfg}, \texttt{\_\_win\_put}, \texttt{\_\_win\_get}) implemented today as volatile MMIO loads/stores; the same names are the planned surface for custom \texttt{win.*} instructions later.
+This build is fixed to a $4\times4$ input, $K{=}3$, and parallelism $P{=}4$ (48-bit strip width), generated from the same parameter scripts as the FPGA RTL.
+
+\paragraph{Smoke test.}
+As a first end-to-end check on Piccolo, the host fills a $4\times4$ matrix with $image[r][c]=(r{+}1)(c{+}1)\bmod 100$ (identical to our Bluesim golden image), soft-resets the accelerator, and streams four column strips of height~$P$ left-to-right.
+It then reads the four valid $3\times3$ windows and compares them byte-for-byte to the Bluesim packing order (columns assembled right-to-left, each top-to-bottom).
+All four windows match and the simulator reports \texttt{PASS} via \texttt{tohost}.
+The test proves that the CPU can feed \texttt{mkLine}/\texttt{mkMerge} over the SoC fabric and observe correct sliding windows; it does not yet measure Near\_Mem placement, instruction-set latency, or CNN-layer utilization---those are the next increments of this subsection.
