@@ -25,6 +25,6 @@
 
 \node[align=left, font=\scriptsize, below=0.15cm of merge] (note) {};
 \end{tikzpicture}
-\caption{Part~II coupling: one \texttt{win.start} streams aligned strip beats from memory through the D\$ sideband into \texttt{mkLine}/\texttt{mkMerge}. The FU overlaps put of strip~$N$ with the in-flight load for~$N{+}1$ (depth-2 buffer); only one D\$ load is outstanding.}
+\caption{Part~II feed path: \texttt{win.start} triggers data-cache loads from the strip array; a two-entry buffer in \texttt{WindowBuffer} overlaps pushing strip~$N$ into the line buffer with loading strip~$N{+}1$. Only one cache load runs at a time on this core.}
 \label{fig:piccolo_feed}
 \end{figure}

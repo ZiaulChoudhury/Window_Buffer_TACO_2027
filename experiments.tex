@@ -85,53 +85,54 @@ Three trends appear.
 (3)~\textbf{Deep CNN layers} with tiny spatial maps underutilize the pipe: early AlexNet/VGG layers stay above $\approx$90--98\%, while Conv3 / Conv5\_3 fall to $\approx$71--73\% because streams are short relative to fill latency.
 We treat this as a limitation of host-fed strip schedules on small feature maps; improving steady-state occupancy for such layers is left to scheduling/compiler support beyond the scope of this FPGA microarchitecture study.
 
-\subsection{CPU Integration with Piccolo}
+\subsection{Coupling the window buffer to a CPU (Part~II)}
 \label{sec:cpu_integration}
-\paragraph{Why Part~II / why Piccolo.}
-The FPGA campaign answers whether the hybrid buffer keeps \emph{on-chip memory blocks} nearly flat as~$P$ grows.
-It does \emph{not} answer whether a host can \emph{feed} that buffer continuously enough to keep it busy and stall-free.
-On the board, the visible bottlenecks are link- and driver-dominated (PCIe/Xillybus, host packing), so end-to-end time and pipeline-efficiency numbers conflate strip-schedule quality with a heavyweight FPGA host path.
-A fair study of feed continuity needs a closed, cycle-accurate loop in which the same CPU that issues strips also observes ready/busy and idle cycles of \texttt{mkLine}/\texttt{mkMerge}.
-That is the role of Part~II: couple the \emph{same} window modules to an embedded RISC-V core and measure whether the host stream schedule sustains steady state---something the FPGA attach cannot attribute cleanly.
-We use Piccolo as that substrate.
-The working coupling today is a Near\_Mem-class functional unit with a custom-instruction feed path (experiment E5c below); an earlier fabric MMIO harness (\texttt{accel0}) was used only for bring-up.
 
-\paragraph{Piccolo.}
-Bluespec Piccolo is an open-source, synthesizable RISC-V core for embedded and microcontroller-class systems~\cite{bluespec2018piccolo,schwartz2021bsc}.
-It implements a simple three-stage, in-order pipeline with separate instruction and data memory ports and is parameterized over standard unprivileged RISC-V options~\cite{waterman2019riscv}.
-Like the window generator, the CPU and SoC harness are written in Bluespec SystemVerilog~\cite{nikhil2004bsv}.
-Our default simulation build is RV32ACIMU under Verilator, with a thin bare-metal SDK (Clang/LLD, UART, \texttt{tohost}).
-Near\_Mem provides the L1 instruction and data caches; the D\$ port is a single-outstanding load/store interface (one \texttt{CACHE\_LD} in flight until \texttt{valid}).
+\paragraph{What Part~II adds.}
+The FPGA study asks whether on-chip memory \emph{blocks} stay flat as parallelism~$P$ grows.
+It does not tell us whether a \emph{processor} can keep the buffer supplied with image strips fast enough that the buffer actually runs, rather than waiting.
+On our board, PCIe and host software dominate measured time, so we cannot cleanly separate ``bad strip schedule'' from ``slow I/O.''
+Part~II therefore attaches the \emph{same} line-buffer and merger hardware from Part~I to a small embedded RISC-V CPU inside a \emph{simulator} that counts cycles exactly.
+The program that feeds the buffer is ordinary C; the same core exposes counters for how many cycles the buffer was busy versus idle.
 
-\paragraph{Memory design (Near\_Mem-class WindowBuffer).}
-The generator's streaming path is still \texttt{mkLine} plus \texttt{mkMerge} (barrel-aligned strips, no FPGA MAC trees).
-We instantiate both inside a Stage~2 box (\texttt{WindowBuffer}) beside the core, gated by \texttt{ISA\_WIN}, rather than as a fabric slave on the critical feed path.
-A short rule forwards \texttt{mkLine.get} into \texttt{mkMerge.put}.
-The box exposes a small RISC-V \texttt{custom-0} instruction set (\texttt{win.cfg} / \texttt{win.put} / \texttt{win.get} / \texttt{win.stat}, plus D\$-backed \texttt{win.putptr} and \texttt{win.start}); software keeps the same C names (\texttt{\_\_win\_*}) via inline \texttt{.insn}.
-Compile-time parameters freeze a $4\times4$ map, $K{=}3$, and $P{=}4$ (48-bit \texttt{MEMIN}) for the primary feed study; the same RTL snapshots underlie larger maps when rebuilt.
-Figure~\ref{fig:piccolo_feed} summarizes the timed feed path used in the measurements below.
+\paragraph{Test platform (Piccolo).}
+We use \textbf{Piccolo}~\cite{bluespec2018piccolo,schwartz2021bsc}: an open-source 32-bit RISC-V CPU (simple in-order core, comparable to a microcontroller-class design) with a minimal memory system and caches~\cite{waterman2019riscv}.
+Both the CPU and our window hardware are described in Bluespec SystemVerilog~\cite{nikhil2004bsv} and simulated with \textbf{Verilator} (cycle-accurate hardware simulation, not a timing model on silicon).
+A tiny bare-metal SDK lets us compile C test programs and run them on the simulated CPU; tests print over a virtual serial port and signal pass/fail to the simulator.
+Readers need no prior Piccolo experience: think of it as a controllable lab bench---a RISC-V chip model where we can read \emph{how many cycles} the window buffer was active after each test.
+
+\paragraph{How the buffer is attached.}
+The window generator is \emph{not} accessed like normal RAM at a fixed address.
+Instead it behaves like a \textbf{coprocessor} (functional unit) invoked by a handful of \textbf{custom RISC-V instructions} we define for this work: configure (\texttt{win.cfg}), push a strip (\texttt{win.put}), read a window (\texttt{win.get}), read statistics (\texttt{win.stat}), and start an automatic feed (\texttt{win.start}).
+C code calls them through short wrappers (\texttt{\_\_win\_cfg}, \texttt{\_\_win\_start}, etc.).
+Inside the CPU, the familiar \textbf{line buffer} and \textbf{merger} blocks from Part~I sit in a wrapper module (\texttt{WindowBuffer}); one internal connection forwards each completed strip from the line buffer into the merger.
+Image size~$K$, and~$P$ are fixed when the hardware is generated (e.g.\ $4{\times}4$, $K{=}3$, $P{=}4$ for the smallest demo); larger sizes use the same mechanism after rebuilding with different parameters.
+Figure~\ref{fig:piccolo_feed} shows the feed path we measure.
 
 \input{figures/piccolo_feed}
 
-\paragraph{Feed path (E5c).}
-Strips are preprocessed offline into an 8-byte-aligned array \texttt{strips[]=\{lo,hi\}} in D\$-backed memory.
-The host issues one \texttt{win.start(base, count)} descriptor; while that op sits in Stage~2, a sideband bridge (\texttt{win\_mem\_tick} inside the CPU pipe) issues one aligned 64-bit D\$ load per strip and returns \texttt{word64} as the packed beat.
-Piccolo's D\$ allows only one outstanding load, with a one-cycle arm after issue so a stale \texttt{valid} is not sampled; the FU therefore cannot multi-MSHR prefetch on this port.
-E5c overlaps what the port does allow: a depth-2 strip buffer in \texttt{WindowBuffer} lets \texttt{mkLine.put} consume strip~$N$ while the next D\$ beat for~$N{+}1$ is in flight (same-cycle response and put when \texttt{put\_ready}).
-Register \texttt{win.put} and pointer \texttt{win.putptr} remain available; \texttt{win.start} with E5c overlap is the lowest-idle schedule we measure on this core.
+\paragraph{Automatic strip feed (\texttt{win.start}).}
+The interesting case is \textbf{autonomous feed}.
+The program first packs the image into an array of 8-byte \emph{strips} in main memory (one strip holds one vertical column segment of $P$ rows, already in the order the hardware expects).
+A single \texttt{win.start(base, count)} instruction means: ``load \texttt{count} strips starting at \texttt{base} and push each into the line buffer.''
+While that instruction is active, the CPU's \textbf{data cache} performs one 64-bit load per strip---the same loads a normal program would use to read memory.
+This core allows only \textbf{one memory load at a time} on that path, so the buffer cannot prefetch many strips ahead.
+To still hide some latency, the wrapper keeps a \textbf{two-entry queue}: it can push strip~$N$ into the line buffer while the load for strip~$N{+}1$ is still in flight.
+Manually pushing each strip with \texttt{win.put} remains possible; on this core, \texttt{win.start} with the two-entry overlap gives the lowest idle time in our experiments.
 
-\paragraph{Smoke test and idle snapshot.}
-The host fills a $4\times4$ matrix with $image[r][c]=(r{+}1)(c{+}1)\bmod 100$, configures the FU, clears performance counters, and times \texttt{win.start} over four packed strips.
-It then drains the four $3\times3$ windows and checks them against the Bluesim packing order (columns right-to-left, each top-to-bottom).
-All four windows match (\texttt{PASS} via \texttt{tohost}).
-Immediately after the timed feed, line-buffer counters read busy${=}8$, idle${=}195$, and full-stall${=}0$ (merge idle${=}212$); feed wall time is about 80~\texttt{rdcycle}.
-Busy matches four puts; residual idle is the serialized D\$ issue--arm--response pipe, not line-full backpressure.
+\paragraph{Correctness and idle cycles (small image).}
+We first run a $4{\times}4$ image with a $3{\times}3$ kernel ($K{=}3$, $P{=}4$): four strips in, four valid $3{\times}3$ windows out.
+Pixel values follow $image[r][c]{=}(r{+}1)(c{+}1)\bmod 100$; golden windows match the same column-major packing order used in our Bluesim testbench.
+All four windows pass.
+After the timed feed, hardware counters report the line buffer was \textbf{busy for 8 cycles} and \textbf{idle for 195}, with \textbf{zero} cycles stalled because the input queue was full; the whole feed takes on the order of 80 CPU cycles.
+The eight busy cycles line up with four strip pushes; most idle time is the core waiting on memory loads, not the line buffer refusing data.
 
-\paragraph{Paper-matrix golden (partial).}
-To match the Bluesim sweeps in Section~\ref{sec:perf_eval} without a multi-hour full-image Verilator run, we add a chunked harness (\texttt{window\_poc\_matrix.c}): height-$P$ bands, ordered window-sum golden checks via \texttt{win.stat}, and per-band busy/idle counters.
-On $128{\times}128$, $K{=}3$, $P{=}8$, three bands produce 2772 windows with zero mismatches; FU time is $N{=}12680$ line cycles ($\approx 4.6$~cycles/window) versus $\approx 33$ host \texttt{rdcycle}s per 128-strip band.
-Figure~\ref{fig:piccolo_idle} shows that line idle stays $\approx 91$--93\% per band: the bottleneck is D\$-paced strip issue, not \texttt{mkLine} full-stall (consistent with the $4{\times}4$ smoke snapshot).
+\paragraph{Larger image (partial golden check).}
+Re-running the full $128{\times}128$ matrix in simulation would take hours, so we use a \textbf{chunked} test: feed the image in horizontal bands of height~$P$, check an ordered checksum of each produced window against a CPU reference, and log busy/idle counters per band.
+For $128{\times}128$, $K{=}3$, $P{=}8$, three bands yield \textbf{2772} checked windows with \textbf{no mismatches}.
+The line buffer spent \textbf{12680} cycles total ($\approx 4.6$ cycles per window), while each band of 128 strips costs the program $\approx 33$ cycles per strip in wall-clock time on the simulated core.
+Figure~\ref{fig:piccolo_idle} shows that \textbf{91--93\%} of line-buffer cycles are still idle per band: the limit is how fast strips arrive from memory, not the merger failing to keep up---the same pattern as the $4{\times}4$ case, scaled up.
 
 \input{figures/piccolo_plots}
 
-Larger maps, full 12-config sweeps, and multi-outstanding strip DMA remain next increments of this subsection.
+Full-image runs, all twelve kernel/size combinations from Section~\ref{sec:perf_eval}, and a faster memory path (e.g.\ multiple outstanding loads) are left for future work.
