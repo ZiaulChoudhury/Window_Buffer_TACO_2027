@@ -120,6 +120,21 @@ This core allows only \textbf{one memory load at a time} on that path, so the bu
 To still hide some latency, the wrapper keeps a \textbf{two-entry queue}: it can push strip~$N$ into the line buffer while the load for strip~$N{+}1$ is still in flight.
 Manually pushing each strip with \texttt{win.put} remains possible; on this core, \texttt{win.start} with the two-entry overlap gives the lowest idle time in our experiments.
 
+\paragraph{Host driver and how strips reach the buffer.}
+The \textbf{host driver} is plain C (no OS): it builds the test image, packs strips, issues coprocessor calls, and checks outputs.
+Listing~\ref{listing:piccolo_strip_pack} shows strip formation---for each column~$c$, take pixels from rows $0..P{-}1$, pack them little-endian into a \texttt{lo} (first four bytes) and \texttt{hi} (next bytes) pair, and store the result in an \textbf{8-byte-aligned} array in processor memory.
+This array is ordinary RAM visible to the data cache; the window unit does not see the row-major \texttt{image[][]} layout directly.
+
+Listing~\ref{listing:piccolo_feed_driver} is the timed \textbf{feed driver}: \texttt{\_\_win\_cfg} prepares the buffer, \texttt{\_\_win\_clear\_perf} resets counters, \texttt{\_\_win\_start(strips, NSTRIP)} blocks until every strip has been pushed, and a loop of \texttt{\_\_win\_get} reads each output window for golden checking.
+Statistics selectors on \texttt{\_\_win\_stat} return the busy/idle counts quoted above.
+
+Listing~\ref{listing:piccolo_win_start} closes the software/hardware gap.
+The C call expands to one \textbf{custom RISC-V instruction} (\texttt{win.start}).
+While that instruction is in flight, the CPU wrapper repeatedly (i) forms \texttt{base}$+8i$, (ii) performs a \textbf{64-bit data-cache load} at that address---delivering the same \texttt{lo|hi} pair the host stored---and (iii) hands the beat to the line buffer (splitting into multiple hardware puts when $P>8$).
+No separate DMA engine is required: \emph{strip transfer is cache-backed loads initiated by the coprocessor wrapper}, one strip at a time on this core.
+
+\input{listings/piccolo_host_driver}
+
 \paragraph{Correctness and idle cycles (small image).}
 We first run a $4{\times}4$ image with a $3{\times}3$ kernel ($K{=}3$, $P{=}4$): four strips in, four valid $3{\times}3$ windows out.
 Pixel values follow $image[r][c]{=}(r{+}1)(c{+}1)\bmod 100$; golden windows match the same column-major packing order used in our Bluesim testbench.

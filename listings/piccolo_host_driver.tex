@@ -1,0 +1,76 @@
+% Part II: host strip packing, feed driver, and custom-instruction hook (Piccolo SDK).
+\begin{lstlisting}[style=aiecode,
+    caption={Host preprocessing: one vertical strip per image column ($P$ row-major bytes packed into 8~bytes).},
+    label={listing:piccolo_strip_pack},
+    basicstyle=\footnotesize\ttfamily,
+    frame=single,
+    numbers=left,
+    xleftmargin=1.5em,
+    framexleftmargin=1.2em]
+typedef struct { uint32_t lo; uint32_t hi; } packed_strip_t;
+
+/* IMG=4, K=3, P=4: four columns, four strips in RAM. */
+static packed_strip_t strips[NSTRIP] __attribute__((aligned(8)));
+
+void preprocess_strips(void) {
+  for (int c = 0; c < NSTRIP; c++) {
+    uint32_t lo = 0, hi = 0;
+    for (int i = 0; i < P && i < 4; i++)
+      lo |= ((uint32_t)image[i][c]) << (8 * i);
+    for (int i = 4; i < P; i++)
+      hi |= ((uint32_t)image[i][c]) << (8 * (i - 4));
+    strips[c].lo = lo;
+    strips[c].hi = hi;
+  }
+}
+\end{lstlisting}
+
+\begin{lstlisting}[style=aiecode,
+    caption={Host driver: configure the coprocessor, time autonomous strip feed, drain $K{\times}K$ windows.},
+    label={listing:piccolo_feed_driver},
+    basicstyle=\footnotesize\ttfamily,
+    frame=single,
+    numbers=left,
+    xleftmargin=1.5em,
+    framexleftmargin=1.2em]
+fill_image();
+preprocess_strips();
+
+__win_cfg(K, P, IMG);       /* soft-reset + load HW params */
+__win_clear_perf();         /* zero busy/idle counters */
+
+t0 = rdcycle();
+__win_start(strips, NSTRIP); /* blocking: push all strips */
+t1 = rdcycle();
+
+lbusy = __win_stat_sel(1); /* line-buffer busy cycles */
+lidle = __win_stat_sel(2); /* line-buffer idle cycles */
+
+for (int n = 0; n < NWIN; n++) {
+  __win_get(win, K);        /* read one window (9 bytes for K=3) */
+  check_against_golden(n, win);
+}
+\end{lstlisting}
+
+\begin{lstlisting}[style=aiecode,
+    caption={How \texttt{win.start} reaches the hardware (C wrapper issues a custom RISC-V instruction; the CPU then loads each 8-byte strip from \texttt{base} through the data cache).},
+    label={listing:piccolo_win_start},
+    basicstyle=\footnotesize\ttfamily,
+    frame=single,
+    numbers=left,
+    xleftmargin=1.5em,
+    framexleftmargin=1.2em]
+/* C API (window_intrin.h) */
+static inline void __win_start(const void *base, unsigned count)
+{
+  __asm__ volatile (
+    ".insn r 0x0B, 5, 0, x0, %0, %1"
+    : : "r"(base), "r"(count) : "memory");
+}
+
+/* Per strip i in 0 .. count-1 (inside WindowBuffer, while start runs):
+ *   addr  <- base + 8*i
+ *   beat  <- data_cache_load_64(addr)   // same path as normal loads
+ *   line_buffer.put(beat)            // may span multiple beats if P>8
+ */
+\end{lstlisting}
