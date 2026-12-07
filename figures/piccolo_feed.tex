@@ -1,0 +1,30 @@
+% Piccolo Part II: win.start feed path (compile with paper.tex tikz libraries).
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[
+    node distance=0.55cm and 0.9cm,
+    block/.style={draw, rounded corners=2pt, align=center, font=\small,
+                  minimum height=0.75cm, minimum width=2.1cm},
+    arrow/.style={-{Stealth[length=2mm]}, thick}
+]
+\node[block, fill=blue!8] (cpu) {RV32 Piccolo\\Stage2 \texttt{win.*}};
+\node[block, fill=orange!12, right=of cpu] (wbuf) {\texttt{WindowBuffer}\\depth-2 strip buf};
+\node[block, fill=green!10, right=of wbuf] (line) {\texttt{mkLine}};
+\node[block, fill=green!10, right=of line] (merge) {\texttt{mkMerge}};
+\node[block, fill=gray!12, below=1.1cm of cpu] (dmem) {Near\_Mem D\$\\\texttt{CACHE\_LD} (1 MSHR)};
+\node[block, fill=gray!8, below=1.1cm of wbuf] (sram) {Strip array\\in DRAM @ \texttt{base}};
+
+\draw[arrow] (cpu) -- node[above, font=\scriptsize] {sideband} (wbuf);
+\draw[arrow] (wbuf) -- (line);
+\draw[arrow] (line) -- (merge);
+\draw[arrow] (cpu.south) -- ++(0,-0.35) -| node[pos=0.25, left, font=\scriptsize] {\texttt{win\_mem\_tick}} (dmem.north);
+\draw[arrow] (dmem.east) -| node[pos=0.25, below, font=\scriptsize] {64b beat} (wbuf.south);
+\draw[arrow] (sram.north) -- node[left, font=\scriptsize] {loads} (dmem.south);
+\draw[arrow] (cpu.south west) -- ++(-0.2,-0.6) -| (sram.west)
+    node[pos=0.15, left, font=\scriptsize] {\texttt{win.start(base,count)}};
+
+\node[align=left, font=\scriptsize, below=0.15cm of merge] (note) {};
+\end{tikzpicture}
+\caption{Part~II coupling: one \texttt{win.start} streams aligned strip beats from memory through the D\$ sideband into \texttt{mkLine}/\texttt{mkMerge}. The FU overlaps put of strip~$N$ with the in-flight load for~$N{+}1$ (depth-2 buffer); only one D\$ load is outstanding.}
+\label{fig:piccolo_feed}
+\end{figure}

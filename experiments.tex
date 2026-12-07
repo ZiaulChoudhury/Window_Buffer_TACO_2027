@@ -103,18 +103,21 @@ Like the window generator, the CPU and SoC harness are written in Bluespec Syste
 Our default simulation build is RV32ACIMU under Verilator, with a thin bare-metal SDK (Clang/LLD, UART, \texttt{tohost}).
 Near\_Mem provides the L1 instruction and data caches; the D\$ port is a single-outstanding load/store interface (one \texttt{CACHE\_LD} in flight until \texttt{valid}).
 
-\paragraph{Memory design (Near\_Mem-class Window\_Box).}
+\paragraph{Memory design (Near\_Mem-class WindowBuffer).}
 The generator's streaming path is still \texttt{mkLine} plus \texttt{mkMerge} (barrel-aligned strips, no FPGA MAC trees).
-We instantiate both inside a Stage~2 box (\texttt{Window\_Box}) beside the core, gated by \texttt{ISA\_WIN}, rather than as a fabric slave on the critical feed path.
+We instantiate both inside a Stage~2 box (\texttt{WindowBuffer}) beside the core, gated by \texttt{ISA\_WIN}, rather than as a fabric slave on the critical feed path.
 A short rule forwards \texttt{mkLine.get} into \texttt{mkMerge.put}.
 The box exposes a small RISC-V \texttt{custom-0} instruction set (\texttt{win.cfg} / \texttt{win.put} / \texttt{win.get} / \texttt{win.stat}, plus D\$-backed \texttt{win.putptr} and \texttt{win.start}); software keeps the same C names (\texttt{\_\_win\_*}) via inline \texttt{.insn}.
 Compile-time parameters freeze a $4\times4$ map, $K{=}3$, and $P{=}4$ (48-bit \texttt{MEMIN}) for the primary feed study; the same RTL snapshots underlie larger maps when rebuilt.
+Figure~\ref{fig:piccolo_feed} summarizes the timed feed path used in the measurements below.
+
+\input{figures/piccolo_feed}
 
 \paragraph{Feed path (E5c).}
 Strips are preprocessed offline into an 8-byte-aligned array \texttt{strips[]=\{lo,hi\}} in D\$-backed memory.
 The host issues one \texttt{win.start(base, count)} descriptor; while that op sits in Stage~2, a sideband bridge (\texttt{win\_mem\_tick} inside the CPU pipe) issues one aligned 64-bit D\$ load per strip and returns \texttt{word64} as the packed beat.
 Piccolo's D\$ allows only one outstanding load, with a one-cycle arm after issue so a stale \texttt{valid} is not sampled; the FU therefore cannot multi-MSHR prefetch on this port.
-E5c overlaps what the port does allow: a depth-2 strip buffer in \texttt{Window\_Box} lets \texttt{mkLine.put} consume strip~$N$ while the next D\$ beat for~$N{+}1$ is in flight (same-cycle response and put when \texttt{put\_ready}).
+E5c overlaps what the port does allow: a depth-2 strip buffer in \texttt{WindowBuffer} lets \texttt{mkLine.put} consume strip~$N$ while the next D\$ beat for~$N{+}1$ is in flight (same-cycle response and put when \texttt{put\_ready}).
 Register \texttt{win.put} and pointer \texttt{win.putptr} remain available; \texttt{win.start} with E5c overlap is the lowest-idle schedule we measure on this core.
 
 \paragraph{Smoke test and idle snapshot.}
@@ -123,4 +126,12 @@ It then drains the four $3\times3$ windows and checks them against the Bluesim p
 All four windows match (\texttt{PASS} via \texttt{tohost}).
 Immediately after the timed feed, line-buffer counters read busy${=}8$, idle${=}195$, and full-stall${=}0$ (merge idle${=}212$); feed wall time is about 80~\texttt{rdcycle}.
 Busy matches four puts; residual idle is the serialized D\$ issue--arm--response pipe, not line-full backpressure.
-Larger maps and multi-outstanding strip DMA remain next increments of this subsection.
+
+\paragraph{Paper-matrix golden (partial).}
+To match the Bluesim sweeps in Section~\ref{sec:perf_eval} without a multi-hour full-image Verilator run, we add a chunked harness (\texttt{window\_poc\_matrix.c}): height-$P$ bands, ordered window-sum golden checks via \texttt{win.stat}, and per-band busy/idle counters.
+On $128{\times}128$, $K{=}3$, $P{=}8$, three bands produce 2772 windows with zero mismatches; FU time is $N{=}12680$ line cycles ($\approx 4.6$~cycles/window) versus $\approx 33$ host \texttt{rdcycle}s per 128-strip band.
+Figure~\ref{fig:piccolo_idle} shows that line idle stays $\approx 91$--93\% per band: the bottleneck is D\$-paced strip issue, not \texttt{mkLine} full-stall (consistent with the $4{\times}4$ smoke snapshot).
+
+\input{figures/piccolo_plots}
+
+Larger maps, full 12-config sweeps, and multi-outstanding strip DMA remain next increments of this subsection.

@@ -1,0 +1,57 @@
+% Part II Piccolo idle measurements (generated from Verilator partial run).
+\begin{figure}[t]
+\centering
+\begin{minipage}{0.48\textwidth}
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+    ybar,
+    bar width=8pt,
+    width=\linewidth,
+    height=4.2cm,
+    ymin=0,
+    ylabel={Line FU cycles},
+    symbolic x coords={B0,B1,B2},
+    xticklabels={{Band 0\\(FILL)},{Band 1\\(STEADY)},{Band 2\\(STEADY)}},
+    xtick=data,
+    legend style={font=\scriptsize,at={(0.02,0.98)},anchor=north west},
+    title={\scriptsize $128{\times}128$, $K{=}3$, $P{=}8$ (3 bands)},
+    title style={font=\small},
+    enlarge x limits=0.2,
+]
+\addplot[fill=green!45!black] coordinates {(B0,255) (B1,383) (B2,383)};
+\addplot[fill=orange!80] coordinates {(B0,3839) (B1,3910) (B2,3910)};
+\legend{Busy,Idle}
+\end{axis}
+\end{tikzpicture}
+\caption{Per-band line busy vs.\ idle cycles ($N{=}12680$ total for 2772 windows).}
+\label{fig:piccolo_idle}
+\end{minipage}
+\hfill
+\begin{minipage}{0.48\textwidth}
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+    ybar,
+    bar width=14pt,
+    width=\linewidth,
+    height=4.2cm,
+    ymin=0,
+    ylabel={Line-buffer cycles},
+    symbolic x coords={Smoke,Partial},
+    xticklabels={{4$\times$4 smoke\\4 strips},{3-band partial\\384 strips}},
+    xtick=data,
+    legend style={font=\scriptsize,at={(0.02,0.98)},anchor=north west},
+    title={\scriptsize D\$ serialization dominates idle},
+    title style={font=\small},
+    enlarge x limits=0.25,
+]
+\addplot[fill=green!45!black] coordinates {(Smoke,8) (Partial,1021)};
+\addplot[fill=orange!80] coordinates {(Smoke,195) (Partial,11659)};
+\legend{Busy,Idle}
+\end{axis}
+\end{tikzpicture}
+\caption{Smoke vs.\ partial matrix: idle fraction rises from $\approx 96\%$ to $\approx 92\%$.}
+\label{fig:piccolo_idle_compare}
+\end{minipage}
+\end{figure}
