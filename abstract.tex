@@ -11,7 +11,7 @@ Combiner logic and the length-$(K-1+P)$ aggregate still grow with $P$.
 Independence from $P$ is claimed only for that estimate, not for measured block RAM, not for the on-chip memory budget, and not for logic.
 
 Place-and-route of this window unit on a Virtex-7 XC7VX690T shows LUT and flip-flop counts that increase with $P$.
-Reported block-RAM counts at a single point ($P{=}512$, $1024\times1024$, 8-bit) are $4$, $8$, $10$, and $15$ blocks for $K\in\{3,5,7,9\}$; they exceed the estimate and may still move with $P$.
+Reported block-RAM counts at a single point ($P{=}512$, $1024\times1024$, 8-bit) are $4$, $8$, $10$, and $15$ blocks for $K\in\{3,5,7,9\}$ against estimates $1,1,2,2$; the remainder is unexplained (no utilization report in the repository) and may still move with $P$.
 Those counts are not a matched comparison against Stitt et al., whose published resources were obtained on a different device and tool.
 A cycle-accurate attachment to an in-order RISC-V core is reported as a negative feed-path result: with one outstanding load, the unit is idle for $91$--$93\%$ of counted cycles.
 \end{abstract}

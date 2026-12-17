@@ -72,3 +72,17 @@ $P$ & $W_{\mathrm{row}}$ & $D_{\mathrm{row}}$ & $N_{\mathrm{row}}$ & $N_{\mathrm
 
 For $K=5$ at the same $I_c$ and $d$, $W_{\mathrm{hyb}}=32$ still fits one $36{\times}1024$ block ($N_{\mathrm{hyb}}=1$), while $N_{\mathrm{row}}$ uses the factor $K-1=4$ rather than $K=5$.
 The case $(K,P,d)=(5,16,8)$ that previously printed $N_{\mathrm{row}}=10$ was using the factor $K$; with $K-1$ it is $8$.
+The same catalog at $I_c=1024$, $d=8$ gives $N_{\mathrm{hyb}}=1,1,2,2$ for $K\in\{3,5,7,9\}$ ($W_{\mathrm{hyb}}=16,32,48,64$).
+
+\subsection{Estimate versus reported place-and-route}
+\label{subsec:bram_account}
+This repository contains no Vivado utilization report (\texttt{.rpt} or equivalent).
+Table~\ref{tab:bram_account} is therefore only arithmetic on~\eqref{eq:nhyb} against the four integers already printed in Table~\ref{tab:bram_saving}.
+
+\input{tables/bram_account}
+
+The remainder $3,7,8,13$ is not assigned to a source.
+What the text does state, without a block count for any of them: the synthesized array has $W_{\max}$ words with $W_{\max}\ge I_c$ (Section~\ref{subsec:memory_module}), so depth in silicon may exceed $I_c$;~\eqref{eq:nbram} ignores dual-port mapping; the board netlist in Section~\ref{sec:perf_eval} also instantiates a convolution multiplier array.
+None of those facts is a measured split of the $4$--$15$ blocks.
+Counting each 36\,Kb estimate as two 18\,Kb primitives at most doubles $N_{\mathrm{hyb}}$ to $2,2,4,4$, which still does not match $4,8,10,15$.
+An unused leftover table in the tree lists RAM growing with replication up to $457$--$462$ at $P{=}512$; those numbers are not this design's Table~\ref{tab:bram_saving} and are not used here.

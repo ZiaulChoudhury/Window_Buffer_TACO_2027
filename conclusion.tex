@@ -8,7 +8,7 @@ Combiner logic still grows with $P$, as the Virtex-7 LUT and flip-flop table sho
 
 FILL ends at $C_r=K-1$.
 STEADY is correct when $(H-(K-1))\bmod P=0$ (or the last strip is zero-padded) and the combiner emits the $P$ taps of Algorithm~\ref{alg:combine}.
-Place-and-route BRAM is reported at one $(P,I_c)$ point, not as a ratio against a different device.
+Place-and-route BRAM at one $(P,I_c)$ point exceeds $N_{\mathrm{hyb}}$ by $3,7,8,13$ blocks (Table~\ref{tab:bram_account}); this repository has no Vivado report that names the extra blocks.
 An in-order RISC-V feed with one outstanding load leaves the unit idle for most cycles; that is a negative result, not a memory-hierarchy integration.
 
 What remains is a matched place-and-route of both organizations on one tool and one device, a BRAM-versus-$P$ curve, and a feed path that actually keeps STEADY full.

@@ -48,7 +48,8 @@ That product is an on-chip upper bound, not a measured PCIe rate, and it is not 
 
 Table~\ref{tab:bram_saving} lists reported block-RAM counts for this design at a single point: $P{=}512$, $1024\times1024$, 8-bit.
 The four kernels use $4$, $8$, $10$, and $15$ blocks.
-Those counts exceed $N_{\mathrm{hyb}}$ in Table~\ref{tab:bram_analytic} ($1$ for $K{=}3$ on the same $I_c$ and $d$).
+Table~\ref{tab:bram_account} subtracts the overlap-array estimate on the same $I_c$ and $d$: remainders $3,7,8,13$.
+No Vivado report in this repository names those extra blocks.
 They are not a BRAM-versus-$P$ curve: measured block RAM may still move with $P$.
 Independence from $P$ is claimed only for the estimate~\eqref{eq:nhyb}, not for these place-and-route numbers.
 Dividing $15$ by Stitt et al.'s published $1133$ RAM blocks would mix a Virtex-7 count with an Arria~10 count and is not reported.
@@ -114,7 +115,8 @@ Full-image runs, a matched FILL/STEADY driver, and a memory path with multiple o
 \label{sec:limitations}
 
 The overlap-array claim is the block-count \emph{estimate}~\eqref{eq:nhyb}, not a measured BRAM-versus-$P$ law.
-Table~\ref{tab:bram_saving} is one place-and-route point; those counts may still move with $P$ and do not match $N_{\mathrm{hyb}}$.
+Table~\ref{tab:bram_saving} is one place-and-route point; those counts may still move with $P$.
+Table~\ref{tab:bram_account} records the gap versus $N_{\mathrm{hyb}}$ and does not close it: this repository has no utilization report that splits overlap-array blocks from other memories.
 There is no BRAM-versus-$P$ curve from Vivado for both a hybrid generator and a row-major generator in the same flow.
 Logic grows with $P$ (Table~\ref{tab:combined}).
 Stored bits remain $(K-1)I_c d$.
