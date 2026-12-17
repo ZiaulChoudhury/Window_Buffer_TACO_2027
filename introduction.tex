@@ -1,24 +1,25 @@
 \section{Introduction}
 
-Streaming image processing, stencil codes, and related transforms read overlapping neighborhoods from a continuous input stream~\cite{stencilflow2021,ujjainkar2023,dematteis2017patterns}.
-This access pattern is \textit{window-based data access}: several overlapping windows are formed from the same stream~\cite{stitt2018window}.
-A window generator retains just enough recent input so that a compute kernel can assemble those windows without a second off-chip fetch.
-Specialized buffers such as line buffers are the usual mechanism for this job~\cite{ujjainkar2023}.
-The cost of that stage shows up as throughput, on-chip memory use, and how far the accelerator can scale~\cite{xu2024samt,stitt2018window}.
+The increasing complexity and throughput requirements of modern spatial accelerators have intensified the need for efficient data-handling mechanisms~\cite{xu2024samt,oliveira2021damov}.
+Modern spatial accelerators consist of hundreds of processing elements with local memories, interconnected through network-on-chip structures.
+In these machines, data movement has become a critical performance bottleneck~\cite{arteris2025movement,oliveira2021damov}.
+Many spatial architectures therefore rely on \textit{window-based data access}, in which multiple overlapping data windows are generated from a continuous input stream~\cite{stitt2018window}.
+This access pattern is fundamental to streaming applications, including image and signal processing, stencil computations, and matrix-based transforms~\cite{stencilflow2021,ujjainkar2023,dematteis2017patterns}.
+Specialized buffering mechanisms such as line buffers are employed to handle windowed access efficiently in these systems~\cite{ujjainkar2023}.
+The efficiency of the window generation stage directly impacts overall system throughput, on-chip memory utilization, and scalability~\cite{xu2024samt,stitt2018window}.
+Furthermore, window generation architectures can achieve significant throughput improvements.
+For example, scalable designs have been shown to support data rates exceeding 330~GB/s for sliding-window applications~\cite{stitt2018window}.
+Therefore, proper orchestration of window generation and buffering is essential if the design is to use high memory bandwidth while remaining scalable~\cite{traub2019efficient,dematteis2017patterns}.
 
-Furthermore, modern spatial accelerators place hundreds of processing elements, each with local memory, on a network-on-chip~\cite{xu2024samt,oliveira2021damov}.
-Data movement among those elements is a performance bottleneck~\cite{arteris2025movement,oliveira2021damov}.
-Therefore, the window generator sits on the critical path of the datapath.
-Proper orchestration of generation and buffering is required if the design is to use off-chip bandwidth without exhausting on-chip storage~\cite{traub2019efficient,dematteis2017patterns}.
-Scalable generators have been shown to sustain data rates exceeding 330~GB/s on sliding-window workloads~\cite{stitt2018window}.
-
-When it comes to a concrete platform, FPGAs are a natural choice because they are reconfigurable and fine-grained.
-However, their scalability is constrained by uneven growth across resource classes.
-As shown in Table~\ref{tab:fpga_resources}, look-up tables increase from 242k on the Kintex KU040 to more than 4.0M on the Virtex VU19P, a $16.85\times$ rise.
-In contrast, BRAM capacity increases by only $3.60\times$ over the same span.
-DSP blocks increase by only $2.00\times$, and on the largest device they fall further behind available logic.
-In essence, compute capacity outruns the memories that keep a windowed datapath local.
-Therefore, a window organization whose storage grows with parallelism competes for a slower-growing resource.
+When it comes to a concrete platform, FPGAs are a natural choice for spatial accelerators, because they are reconfigurable and fine-grained.
+However, their scalability is increasingly constrained by the uneven growth of hardware resources across device generations and classes.
+As shown in Table~\ref{tab:fpga_resources}, logic resources scale aggressively.
+Look-up tables increase from 242k on the Kintex KU040 to more than 4.0M on the flagship Virtex VU19P, a $16.85\times$ increase.
+In contrast, on-chip memory resources grow far more modestly: BRAM capacity increases by only $3.60\times$ across the same range.
+DSP resources scale even more slowly, exhibiting only a $2.00\times$ increase, and they decrease relative to logic capacity on the largest device.
+This widening imbalance between compute capacity and locality-enabling resources limits architectures that rely heavily on local buffering or data reuse.
+In essence, a window organization whose storage grows with parallelism competes for a slower-growing resource.
+Therefore, developing accelerators whose performance can scale without a matching increase in on-chip memory is critical if modern FPGA fabrics are to be used fully.
 
 \begin{table*}[t]
 \centering
@@ -35,15 +36,16 @@ Virtex VU19P & 4,085,760 & 16.85$\times$ & 8,171,520 & 16.85$\times$ & 3,840 & 2
 \end{tabular}
 \end{table*}
 
-In many streaming accelerators, the window generation stage already occupies a large share of on-chip storage~\cite{Kumar2022ResourcesPowerEfficientFPGA}.
-This is because each parallel lane typically keeps full rows (or columns) at a word width that tracks the parallelism factor.
-Reducing that overhead leaves BRAM for deeper pipelines, larger tiles, or extra parallel stages.
-As a result, the same fabric can raise throughput without a matching increase in the memory budget.
+In many streaming accelerators, the window generation stage already consumes a significant portion of on-chip storage~\cite{Kumar2022ResourcesPowerEfficientFPGA}.
+This is because that stage limits the memory left for the rest of the datapath.
+Reducing this overhead enables the same hardware to accommodate deeper pipelines, larger data tiles, or additional parallel processing stages.
+As a result, overall throughput and resource utilization both improve.
 
-This paper proposes a scalable window generator that produces multiple overlapping windows per cycle from a streaming input while keeping on-chip memory use nearly constant.
-More specifically, we make the following contributions.
-Firstly, we employ a hybrid data streaming scheme that stores only the overlap needed to form the next windows, so the buffer does not grow in proportion to parallelism.
-Secondly, the design adapts at runtime to the window size and the degree of parallelism, which lets us synthesise once and configure later.
-Finally, by decoupling throughput scaling from on-chip memory capacity, the same configuration can process larger inputs at high throughput without a proportional increase in storage.
+This paper proposes a scalable window generator architecture that produces multiple overlapping windows per cycle from a streaming input source, while maintaining near-constant on-chip memory usage.
+We employ a hybrid data streaming scheme in order to minimize on-chip memory overhead.
+The design adapts dynamically to varying window dimensions and degrees of parallelism at runtime.
+This behaviour enables a synthesise-once and configure-later paradigm.
+By decoupling throughput scaling from on-chip memory capacity, the architecture removes a key bottleneck in streaming spatial accelerators.
+As a result, the same hardware configuration can process significantly larger input sizes at high computational throughput, without requiring proportional increases in on-chip storage.
 
 \input{overview}
