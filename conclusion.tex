@@ -1,7 +1,8 @@
 \section{Conclusion}
 
 A hybrid column--row window generator stores $K-1$ elements per column and streams height-$P$ strips in $X$.
-The overlap array then has width $(K-1)d$ and depth $I_c$, so a block-count estimate over coupled hard-memory modes does not contain $P$.
+The overlap array then has width $(K-1)d$ and depth $I_c$, so a block-count \emph{estimate} over coupled hard-memory modes does not contain $P$.
+Measured block RAM may still move with $P$; this paper does not report a BRAM-versus-$P$ sweep.
 Bits stored are still $(K-1)I_c d$.
 Combiner logic still grows with $P$, as the Virtex-7 LUT and flip-flop table shows.
 

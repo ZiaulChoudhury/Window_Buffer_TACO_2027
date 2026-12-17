@@ -44,7 +44,9 @@ The same $P$ windows per cycle are produced, but they are stacked in $Y$ rather 
 \label{fig:streaming_schemes}
 \end{figure*}
 
-The claim, stated once: the estimated number of hard memory blocks for the overlap array is independent of $P$.
+The claim, stated once: the \emph{estimated} number of hard memory blocks for the overlap array, $N_{\mathrm{hyb}}$ in Section~\ref{sec:analysis}, is independent of $P$.
+That statement is about the tiling formula, not about place-and-route.
+Measured block RAM may still move with $P$; this paper has no BRAM-versus-$P$ experiment.
 Logic that fans the length-$(K-1+P)$ aggregate out to $P$ windows is not independent of $P$.
 Image width $I_c$ remains in the depth term, so the design is not independent of the on-chip memory budget.
 Freed blocks may be used for weights or activations; that is a use of leftover capacity, not a proof that the budget vanished.

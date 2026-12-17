@@ -40,8 +40,10 @@ and
 \label{eq:nhyb}
 N_{\mathrm{hyb}} = N_{\mathrm{blk}}((K-1)d,\ I_c).
 \end{equation}
-$P$ does not appear.
+$P$ does not appear in~\eqref{eq:nhyb}.
+That is the independence claim: the overlap-array block-count \emph{estimate} lacks $P$.
 $N_{\mathrm{hyb}}$ still grows with $I_c$ as $\lceil I_c/D_{\mathrm{mode}}\rceil$ once the image is deeper than one block.
+Place-and-route block counts are a different quantity; they may still move with $P$ and are not substituted for~\eqref{eq:nhyb}.
 
 Table~\ref{tab:bram_analytic} instantiates~\eqref{eq:nrow}--\eqref{eq:nhyb} for $I_c=1024$, $d=8$, and $K=3$ ($K-1=2$).
 Hybrid remains $1$ block across the $P$ sweep on this catalog.
@@ -50,7 +52,7 @@ These integers are the formula, not place-and-route.
 
 \begin{table}[t]
 \centering
-\caption{Tiling estimate~\eqref{eq:nbram} on the catalog $\{(18{\times}2048),\ (36{\times}1024),\ (72{\times}512)\}$ for $I_c{=}1024$, $d{=}8$, $K{=}3$ ($K-1{=}2$ row memories). Hybrid $N_{\mathrm{hyb}}$ does not depend on $P$. Not a Vivado report.}
+\caption{Tiling estimate~\eqref{eq:nbram} on the catalog $\{(18{\times}2048),\ (36{\times}1024),\ (72{\times}512)\}$ for $I_c{=}1024$, $d{=}8$, $K{=}3$ ($K-1{=}2$ row memories). Hybrid $N_{\mathrm{hyb}}$ does not depend on $P$. Not a Vivado report; measured BRAM may still move with $P$.}
 \label{tab:bram_analytic}
 \begin{tabular}{ccccc}
 \toprule

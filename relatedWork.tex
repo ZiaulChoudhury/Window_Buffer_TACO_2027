@@ -25,4 +25,4 @@ SASA balances on-chip buffering against HBM bandwidth for stencil accelerators w
 Mayer et al.\ apply polyhedral tiling to FPGA stencils with shared buffers~\cite{mayer2024}.
 Our earlier TACO paper, FlowPix, maps image pipelines onto an FPGA overlay; its window abstraction is row-oriented~\cite{flowpix2023}.
 
-The remainder of this paper develops one alternative: vertical-strip streaming with a per-column overlap of $K-1$ elements, so that the overlap array's block-count estimate does not grow with $P$.
+The remainder of this paper develops one alternative: vertical-strip streaming with a per-column overlap of $K-1$ elements, so that the overlap array's block-count \emph{estimate} does not grow with $P$. Measured block RAM is not claimed to be independent of $P$.
