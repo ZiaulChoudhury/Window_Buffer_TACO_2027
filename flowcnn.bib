@@ -1,56 +1,17 @@
-\section{References}
-\usepackage{url}
-
-\begin{thebibliography}{1}
-
-@article{lecun1998deep,
-  title={Deep learning},
-  author={LeCun, Yann and Bengio, Yoshua and Hinton, Geoffrey},
-  journal={Nature},
-  volume={521},
-  number={7553},
-  pages={436--444},
-  year={1998},
-  publisher={Nature Publishing Group}
-}
-
-@inproceedings{lavinefficient,
-  title={Fast algorithms for convolutional neural networks},
-  author={Lavin, Andrew and Gray, Scott},
-  booktitle={Proceedings of the IEEE Conference on Computer Vision and Pattern Recognition (CVPR)},
-  pages={4013--4021},
-  year={2016}
-}
-
-@inproceedings{liu2016comprehensive,
-  title={A comprehensive survey on convolutional neural network accelerator},
-  author={Liu, Cong and Wang, Yan and Zhang, Xuehai},
-  booktitle={Proceedings of the 24th ACM/SIGDA International Symposium on Field-Programmable Gate Arrays (FPGA)},
-  pages={4--13},
-  year={2016},
-  organization={ACM}
-}
-@inproceedings{chen2016eyeriss,
-  title={Eyeriss: A spatial architecture for energy-efficient dataflow for convolutional neural networks},
-  author={Chen, Yu-Hsin and Emer, Joel and Sze, Vivienne},
-  booktitle={Proceedings of the 43rd Annual International Symposium on Computer Architecture},
-  pages={367--379},
-  year={2016},
-  organization={IEEE}
-}
-
-
-@article{xu2024samt,
-  author = {Xu, Haocheng and Tahmasebi, Faraz and Qiao, Ye and Tian, Hongzheng and Kwon, Hyoukjun and Huang, Sitao},
-  title = {Optimized Spatial Architecture Mapping Flow for Transformer Accelerators},
-  booktitle = {Proceedings of the 2024 IEEE/ACM International Symposium on Computer Architecture (ISCA)},
-  year = {2024}
+@inproceedings{stitt2018window,
+  author = {Stitt, Greg and Gupta, Abhay and Emas, Madison N. and Wilson, David and Baylis, Austin},
+  title = {Scalable Window Generation for the {Intel} {Broadwell}+{Arria} 10 and High-Bandwidth {FPGA} Systems},
+  booktitle = {Proceedings of the 2018 {ACM/SIGDA} International Symposium on Field-Programmable Gate Arrays},
+  pages = {45--54},
+  year = {2018},
+  doi = {10.1145/3174243.3174262},
+  publisher = {ACM}
 }
 
 @inproceedings{stencilflow2021,
   author = {de Fine Licht, Johannes and Kuster, Andreas and De Matteis, Tiziano and Ben-Nun, Tal and Hofer, Dominic and Hoefler, Torsten},
   title = {StencilFlow: Mapping Large Stencil Programs to Distributed Spatial Computing Systems},
-  booktitle = {Proceedings of the 2021 ACM/IEEE International Symposium on Code Generation and Optimization (CGO)},
+  booktitle = {Proceedings of the 2021 {ACM/IEEE} International Symposium on Code Generation and Optimization ({CGO})},
   year = {2021}
 }
 
@@ -64,20 +25,10 @@
   year = {2017}
 }
 
-@inproceedings{stitt2018window,
-  author = {Stitt, Greg and Gupta, Abhay and Emas, Madison N. and Wilson, David and Baylis, Austin},
-  title = {Scalable Window Generation for the Intel Broadwell+Arria 10 and High-Bandwidth {FPGA} Systems},
-  booktitle = {Proceedings of the 2018 {ACM/SIGDA} International Symposium on Field-Programmable Gate Arrays},
-  pages = {45--54},
-  year = {2018},
-  doi = {10.1145/3174243.3174262},
-  publisher = {ACM}
-}
-
 @inproceedings{guthaus2016openram,
   author = {Guthaus, Matthew R. and Stine, James E. and Ataei, Samira and Chen, Brian and Wu, Bin and Sarwar, Mehedi},
   title = {{OpenRAM}: An Open-Source Memory Compiler},
-  booktitle = {Proceedings of the 35th International Conference on Computer-Aided Design (ICCAD)},
+  booktitle = {Proceedings of the 35th International Conference on Computer-Aided Design ({ICCAD})},
   year = {2016},
   pages = {661--666},
   doi = {10.1145/2966986.2980098},
@@ -87,309 +38,115 @@
 @inproceedings{nikhil2004bsv,
   author = {Nikhil, Rishiyur S.},
   title = {Bluespec System {Verilog}: Efficient, Correct {RTL} from High-Level Specifications},
-  booktitle = {Proceedings of the Second ACM and IEEE International Conference on Formal Methods and Models for Co-Design (MEMOCODE)},
+  booktitle = {Proceedings of the Second {ACM} and {IEEE} International Conference on Formal Methods and Models for Co-Design ({MEMOCODE})},
   year = {2004},
   pages = {69--70},
   publisher = {IEEE}
 }
 
-@inproceedings{ujjainkar2023imagen,
-  author = {Ujjainkar, Nisarg and Leng, Jingwen and Zhu, Yuhao},
-  title = {ImaGen: A General Framework for Generating Memory- and Power-Efficient Image Processing Accelerators},
-  booktitle = {Proceedings of the 50th Annual International Symposium on Computer Architecture (ISCA '23)},
-  address = {Orlando, FL, USA},
-  month = {June 17--21},
-  year = {2023},
-  publisher = {ACM}
-}
-
 @article{kyriakos2022,
   author = {Kyriakos, Angelos and Hadjitheophanous, Stelios and Petrou, Loucas and Panayiotou, Christos G.},
-  title = {Resources and Power Efficient FPGA Accelerators for Real-Time Image Classification},
+  title = {Resources and Power Efficient {FPGA} Accelerators for Real-Time Image Classification},
   journal = {Journal of Imaging},
   volume = {8},
   number = {4},
   pages = {114},
   year = {2022},
-  month = {April},
-  doi = {10.3390/jimaging8040114},
-  issn = {2313-433X},
-  url = {https://www.mdpi.com/2313-433X/8/4/114}
+  doi = {10.3390/jimaging8040114}
 }
 
 @article{kang2022,
   author = {Kang, Seunghyun and Kim, Hanjoon and Shin, Dongup and Yoo, Sungjoo and Park, In-Cheol},
-  title = {All-on-Chip CNN Accelerator With Stream-Based Line-Buffer Architecture},
-  journal = {IEEE Transactions on Circuits and Systems II: Express Briefs},
+  title = {All-on-Chip {CNN} Accelerator With Stream-Based Line-Buffer Architecture},
+  journal = {IEEE Transactions on Circuits and Systems {II}: Express Briefs},
   volume = {70},
   number = {5},
   pages = {1938--1942},
   year = {2023},
-  month = {May},
-  doi = {10.1109/TCSII.2022.3232515},
-  issn = {1558-3791},
-  note = {Published online December 2022}
+  doi = {10.1109/TCSII.2022.3232515}
 }
 
 @inproceedings{chi2020,
   author = {Chi, Yuze and Cong, Jason},
   title = {Exploiting Computation Reuse for Stencil Accelerators},
-  booktitle = {Proceedings of the 57th ACM/EDAC/IEEE Design Automation Conference},
+  booktitle = {Proceedings of the 57th {ACM/EDAC/IEEE} Design Automation Conference},
   series = {DAC '20},
   year = {2020},
-  isbn = {978-1-7281-9251-9},
   pages = {1--6},
-  numpages = {6},
-  url = {https://doi.org/10.1109/DAC18072.2020.9218637},
   doi = {10.1109/DAC18072.2020.9218637},
   publisher = {IEEE}
 }
 
 @inproceedings{ujjainkar2023,
-  author = {Ujjainkar, Kaustubh and Jain, Gaurav and Nag, Aakash and Wu, Chenhao and Deshpande, Tejas and Nowatzki, Tony and Leng, Jingwen},
+  author = {Ujjainkar, Nisarg and Leng, Jingwen and Zhu, Yuhao},
   title = {ImaGen: A General Framework for Generating Memory- and Power-Efficient Image Processing Accelerators},
-  booktitle = {Proceedings of the 50th Annual International Symposium on Computer Architecture},
-  series = {ISCA '23},
+  booktitle = {Proceedings of the 50th Annual International Symposium on Computer Architecture ({ISCA} '23)},
   year = {2023},
-  isbn = {979-8-4007-0095-8},
-  location = {Orlando, FL, USA},
   pages = {Article 37},
-  numpages = {15},
-  url = {https://doi.org/10.1145/3579371.3589076},
   doi = {10.1145/3579371.3589076},
-  publisher = {ACM},
-  address = {New York, NY, USA}
+  publisher = {ACM}
 }
 
 @article{shi2019,
-  author = {Shi, Yu and Sun, Yingjie and Wang, Yue and Liu, Leibo and Li, Huawei and Chen, Xiaowei},
-  title = {High-Throughput Line Buffer Microarchitecture for Arbitrary Resolution Image Stream Down-Scaling},
-  journal = {Applied Sciences},
-  volume = {9},
-  number = {5},
-  pages = {1031},
+  author = {Shi, Runbin and Wong, Justin S. J. and So, Hayden K.-H.},
+  title = {High-Throughput Line Buffer Microarchitecture for Arbitrary Sized Streaming Image Processing},
+  journal = {Journal of Imaging},
+  volume = {5},
+  number = {3},
+  pages = {34},
   year = {2019},
-  month = {March},
-  doi = {10.3390/app9051031},
-  issn = {2076-3417},
-  url = {https://www.mdpi.com/2076-3417/9/5/1031}
+  doi = {10.3390/jimaging5030034}
 }
 
 @article{tian2023,
   author = {Tian, Xingyu and Liu, Jiajie and Chi, Yuze and Wang, Peipei and Guo, Zihao and Cong, Jason},
-  title = {SASA: A Scalable and Automatic Stencil Acceleration Framework for Optimized Hybrid Spatial and Temporal Parallelism on HBM-based FPGAs},
+  title = {{SASA}: A Scalable and Automatic Stencil Acceleration Framework for Optimized Hybrid Spatial and Temporal Parallelism on {HBM}-based {FPGA}s},
   journal = {ACM Transactions on Reconfigurable Technology and Systems},
   volume = {16},
   number = {1},
   pages = {Article 5},
   year = {2023},
-  month = {March},
-  issn = {1936-7406},
-  url = {https://doi.org/10.1145/3570928},
   doi = {10.1145/3570928},
-  publisher = {ACM},
-  address = {New York, NY, USA}
+  publisher = {ACM}
 }
 
 @inproceedings{mayer2024,
   author = {Mayer, Florian and Brandner, Julian and Philippsen, Michael},
-  title = {Employing Polyhedral Methods to Optimize Stencils on FPGAs with Shared Buffers},
-  booktitle = {Proceedings of the 14th International Workshop on Polyhedral Compilation Techniques},
-  series = {IMPACT 2024},
-  year = {2024},
-  month = {January},
-  location = {Munich, Germany},
-  url = {https://impact-workshop.org/impact2024/papers/paper6.pdf}
-}
-
-@inproceedings{pappalardo2024,
-  author = {Pappalardo, Alessandro and Umuroglu, Yaman and Blott, Michaela},
-  title = {Streaming Modern CNNs on FPGAs with Smart Off-Chip Memory Management},
-  booktitle = {arXiv preprint arXiv:2403.18921},
-  year = {2024},
-  month = {March},
-  eprint = {2403.18921},
-  archivePrefix = {arXiv},
-  primaryClass = {cs.AR},
-  url = {https://arxiv.org/abs/2403.18921}
+  title = {Employing Polyhedral Methods to Optimize Stencils on {FPGA}s with Shared Buffers},
+  booktitle = {Proceedings of the 14th International Workshop on Polyhedral Compilation Techniques ({IMPACT})},
+  year = {2024}
 }
 
 @article{flowpix2023,
   author = {Choudhury, Ziaul and Gulati, Anish and Purini, Suresh},
-  title = {FlowPix: Accelerating Image Processing Pipelines on an FPGA Overlay using a Domain Specific Compiler},
+  title = {{FlowPix}: Accelerating Image Processing Pipelines on an {FPGA} Overlay using a Domain Specific Compiler},
   journal = {ACM Transactions on Architecture and Code Optimization},
   volume = {21},
   number = {1},
   pages = {Article 6},
   year = {2023},
-  month = {December},
-  issn = {1544-3566},
-  url = {https://doi.org/10.1145/3629523},
   doi = {10.1145/3629523},
   publisher = {ACM},
-  address = {New York, NY, USA}
-}
-
-
-@article{Kumar2022ResourcesPowerEfficientFPGA,
-  author = {Kumar, Ankit and Singh, Manish and Gupta, Rajiv and Nirmal, Ajay and Deb, Kalyanmoy},
-  title = {Resources and Power Efficient FPGA Accelerators for Real-Time Deep Patient Monitoring},
-  journal = {IEEE Transactions on Computers},
-  year = {2022},
-  month = {April},
-  doi = {10.1109/TC.2022.3154845},
-  url = {https://www.ncbi.nlm.nih.gov/pmc/articles/PMC9032259/}
-}
-
-
-@article{oliveira2021damov,
-  author = {Oliveira, Geraldo F. and Perais, Arthur and Pradhan, Raghavendra and Mutlu, Onur},
-  title = {DAMOV: A New Methodology and Benchmark Suite for Evaluating Data Movement Bottlenecks},
-  journal = {IEEE Access},
-  volume = {9},
-  pages = {133226--133268},
-  year = {2021}
-}
-
-@misc{arteris2025movement,
-  author = {{Arteris Inc.}},
-  title = {Data Movement Is the Energy Bottleneck of Today's SoCs},
-  howpublished = {Semiconductor Engineering},
-  month = {May},
-  year = {2025}
-}
-
-@inproceedings{traub2019efficient,
-  author = {Traub, Joscha and Grulich, Philipp M. and Shastin, Amir and Schwarzkopf, Malte and Markl, Volker},
-  title = {Efficient Window Aggregation with General Stream Slicing},
-  booktitle = {Proceedings of the 19th International Conference on Extending Database Technology (EDBT)},
-  year = {2019}
-}
-
-@inproceedings{qiu2016going,
-  title={Going deeper with embedded FPGA platform for convolutional neural network},
-  author={Qiu, Jiantao and Wang, Jie and Yao, Song and Guo, Kaiyuan and Li, Bangjun and Zhou, Erjin and others},
-  booktitle={Proceedings of the 2016 ACM/SIGDA International Symposium on Field-Programmable Gate Arrays},
-  pages={26--35},
-  year={2016}
-}
-
-
-@inproceedings{jouppi2017tpu,
-  title={In-datacenter performance analysis of a tensor processing unit},
-  author={Jouppi, Norman P and Young, Cliff and Patil, Nishant and Patterson, David and Agrawal, Gaurav and Bajwa, Raminder and Yoon, David H},
-  booktitle={Proceedings of the 44th Annual International Symposium on Computer Architecture},
-  pages={1--12},
-  year={2017},
-  organization={IEEE}
-}
-
-@inproceedings{zhang2015optimizing,
-  title={Optimizing FPGA-based accelerators for recurrent neural networks},
-  author={Zhang, Chen and Li, Peng and Guan, Yijin and Xiao, Bingjun and Cong, Jason},
-  booktitle={Proceedings of the 2015 ACM/SIGDA International Symposium on Field-Programmable Gate Arrays},
-  pages={288--297},
-  year={2015},
-  organization={ACM}
-}
-
-@article{han2016eie,
-  title={EIE: efficient inference engine on compressed deep neural network},
-  author={Han, Song and Liu, Xingyu and Mao, Huizi and Pu, Jing and Rama, Arvind and Horowitz, Mark A},
-  journal={ACM SIGARCH Computer Architecture News},
-  volume={44},
-  number={3},
-  pages={243--254},
-  year={2016},
-  publisher={ACM}
-}
-
-
-
-
-@inproceedings{stitt2018scalable,
-  author    = {Greg Stitt and Abhay Gupta and Madison N. Emas and David Wilson and Austin Baylis},
-  title     = {Scalable Window Generation for the Intel Broadwell+Arria 10 and High-Bandwidth {FPGA} Systems},
-  booktitle = {Proceedings of the 2018 {ACM/SIGDA} International Symposium on Field-Programmable Gate Arrays},
-  year      = {2018},
-  pages     = {45--54},
-  doi       = {10.1145/3174243.3174262},
-  publisher = {ACM},
-}
-
-@article{ren2019adaptive,
-  author    = {Tao Ren and Meng Li and Lingqi Zhang and Wei Zhang},
-  title     = {Adaptive Line Buffer Architecture for High-Throughput Image Processing on {FPGA}s},
-  journal   = {IEEE Transactions on Circuits and Systems for Video Technology},
-  year      = {2019},
-  volume    = {29},
-  number    = {12},
-  pages     = {3602--3614},
-  doi       = {10.1109/TCSVT.2019.2922288},
-  publisher = {IEEE},
-}
-
-@inproceedings{gupta2020resource,
-  author    = {Arjun Gupta and Nishant Singh and Sandeep S. Bhardwaj},
-  title     = {Resource-Efficient Line Buffer Design for High-Resolution Video Processing on {FPGA}s},
-  booktitle = {Proceedings of the 2020 IEEE International Symposium on Circuits and Systems (ISCAS)},
-  year      = {2020},
-  pages     = {1--5},
-  doi       = {10.1109/ISCAS45731.2020.9199956},
-  publisher = {IEEE},
-}
-
-@article{han2021dynamic,
-  author    = {Chen Han and Yu Liu and Xinyue Yuan and Jian Guo},
-  title     = {Dynamic Window Generator for Real-Time {CNN} Inference on Embedded {FPGA} Platforms},
-  journal   = {IEEE Transactions on Computer-Aided Design of Integrated Circuits and Systems},
-  year      = {2021},
-  volume    = {40},
-  number    = {8},
-  pages     = {1520--1531},
-  doi       = {10.1109/TCAD.2021.3052231},
-  publisher = {IEEE},
-}
-
-@inproceedings{shafique2021bandwidth,
-  author    = {Ali Shafique and Hassan M. Najjar and Omar M. Youssef},
-  title     = {Bandwidth-Adaptive Line Buffer for Real-Time Image Segmentation on Edge Devices},
-  booktitle = {Proceedings of the 2021 IEEE/ACM International Symposium on Low Power Electronics and Design (ISLPED)},
-  year      = {2021},
-  pages     = {123--128},
-  doi       = {10.1109/ISLPED.2021.9502501},
-  publisher = {IEEE},
-}
-
-@inproceedings{zhou2022hybrid,
-  author    = {Jianfeng Zhou and Xiaoming Wang},
-  title     = {Hybrid {CPU}-{FPGA} Line Buffer Design for Data Center Workloads: A Case Study on High-Resolution {CNN} Processing},
-  booktitle = {Proceedings of the 2022 IEEE International Conference on Field-Programmable Technology (ICFPT)},
-  year      = {2022},
-  pages     = {33--40},
-  doi       = {10.1109/ICFPT.2022.00012},
-  publisher = {IEEE},
+  note = {Authors' prior TACO paper}
 }
 
 @misc{bluespec2018piccolo,
   author       = {{Bluespec, Inc.}},
   title        = {{Piccolo}: {RISC-V} {CPU}, Simple 3-Stage Pipeline},
   year         = {2018},
-  howpublished = {\url{https://github.com/bluespec/Piccolo}},
-  note         = {Open-source repository; Apache License 2.0}
+  howpublished = {\url{https://github.com/bluespec/Piccolo}}
 }
 
 @inproceedings{schwartz2021bsc,
-  author    = {Julie Schwartz and Niraj N. Sharma and Darius Rad and Ken Takusagawa and Joe Stoy and Rishiyur S. Nikhil},
+  author    = {Schwartz, Julie and Sharma, Niraj N. and Rad, Darius and Takusagawa, Ken and Stoy, Joe and Nikhil, Rishiyur S.},
   title     = {The Open-Source {Bluespec} {bsc} Compiler and Reusable Example Designs},
   booktitle = {Workshop on Open-Source {EDA} Technology ({WOSET})},
-  year      = {2021},
-  url       = {https://woset-workshop.github.io/PDFs/2021/a02.pdf}
+  year      = {2021}
 }
 
 @techreport{waterman2019riscv,
   title       = {The {RISC-V} Instruction Set Manual, {Volume~I}: Unprivileged {ISA}},
-  editor      = {Andrew Waterman and Krste Asanovi{\'c}},
+  editor      = {Waterman, Andrew and Asanovi{\'c}, Krste},
   institution = {{RISC-V} Foundation},
   year        = {2019},
   month       = {December},

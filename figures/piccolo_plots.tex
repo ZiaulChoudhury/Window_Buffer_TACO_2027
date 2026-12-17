@@ -1,4 +1,4 @@
-% Part II Piccolo idle measurements (generated from Verilator partial run).
+% RISC-V idle measurements (Verilator, partial run).
 \begin{figure}[t]
 \centering
 \pgfplotsset{
@@ -13,13 +13,13 @@
     width=\linewidth,
     height=4.5cm,
     ymin=0,
-    ylabel={Line FU cycles},
+    ylabel={Line-buffer cycles},
     symbolic x coords={B0,B1,B2},
     xtick=data,
-    xticklabels={Band~0 (FILL),Band~1 (STEADY),Band~2 (STEADY)},
+    xticklabels={Band~0,Band~1,Band~2},
     legend style={font=\scriptsize,at={(0.02,0.98)},anchor=north west},
     title style={font=\scriptsize},
-    title={$128\times 128$, $K=3$, $P=8$ (3 bands)},
+    title={$128\times 24$ crop, $K=3$, $P=8$},
     enlarge x limits=0.2,
 ]
 \addplot[fill=green!45!black] coordinates {(B0,255) (B1,383) (B2,383)};
@@ -27,9 +27,6 @@
 \legend{Busy,Idle}
 \end{axis}
 \end{tikzpicture}
-\par\vspace{0.3em}
-{\small\textbf{(a)}~Per-band line busy vs.\ idle ($N=12680$, 2772 windows).}
-\label{fig:piccolo_idle}
 \end{minipage}
 \hfill
 \begin{minipage}{0.48\textwidth}
@@ -44,10 +41,10 @@
     ylabel={Line-buffer cycles},
     symbolic x coords={Smoke,Partial},
     xtick=data,
-    xticklabels={{$4\times 4$ smoke (4 strips)},{3-band partial (384 strips)}},
+    xticklabels={{$4\times 4$ (4 strips)},{3 bands (384 strips)}},
     legend style={font=\scriptsize,at={(0.02,0.98)},anchor=north west},
     title style={font=\scriptsize},
-    title={D-cache serialization dominates idle},
+    title={Idle dominated by serialized loads},
     enlarge x limits=0.25,
 ]
 \addplot[fill=green!45!black] coordinates {(Smoke,8) (Partial,1021)};
@@ -55,9 +52,9 @@
 \legend{Busy,Idle}
 \end{axis}
 \end{tikzpicture}
-\par\vspace{0.3em}
-{\small\textbf{(b)}~Smoke vs.\ partial feed ($\approx 96\%$ vs.\ $\approx 92\%$ idle).}
-\label{fig:piccolo_idle_compare}
 \end{minipage}
-\caption{Piccolo line-buffer busy/idle counters after timed \texttt{win.start} feeds (Verilator, partial matrix harness).}
+\caption{(a)~Per-band busy versus idle for three bands of height $8$ ($N=12680$ cycles, $2772$ windows on a $128\times24$ crop).
+(b)~Smoke test versus the three-band feed ($\approx 96\%$ and $\approx 92\%$ idle).
+Negative result: this core does not feed STEADY.}
+\label{fig:piccolo_idle}
 \end{figure}

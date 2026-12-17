@@ -2,16 +2,17 @@
 \centering
 \setlength{\tabcolsep}{4pt}
 \renewcommand{\arraystretch}{1.1}
-\begin{tabular}{|c|c|c|c|}
+\begin{tabular}{|c|c|}
 \hline
-\textbf{Kernel} & \textbf{Ours} & \textbf{Reference} & \textbf{xDecrease} \\
+\textbf{Kernel} & \textbf{BRAM blocks} \\
 \hline
-3$\times$3 & 4 & 515 & 128.75$\times$ \\
-5$\times$5 & 8 & 721 & 90.13$\times$ \\
-7$\times$7 & 10 & 927 & 92.70$\times$ \\
-9$\times$9 & 15 & 1133 & 75.53$\times$ \\
+3$\times$3 & 4 \\
+5$\times$5 & 8 \\
+7$\times$7 & 10 \\
+9$\times$9 & 15 \\
 \hline
 \end{tabular}
-\caption{BRAM \emph{block} counts for a $1024\times1024$ 8-bit input at $P{=}512$ (Vivado PPnR).}
+\caption{Reported block-RAM counts for this design at one point: $P{=}512$, $1024\times1024$, 8-bit.
+Not a sweep in $P$, and not a comparison against Stitt et al.\ (Arria~10, Quartus).}
 \label{tab:bram_saving}
 \end{table}

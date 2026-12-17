@@ -1,50 +1,51 @@
 \section{Introduction}
 
-Many streaming accelerators and CPU datapaths rely on \textit{window-based access}: overlapping $K\times K$ neighborhoods drawn from a continuous input stream~\cite{stitt2018window}.
-This access pattern underlies image and signal processing, stencil codes, and matrix-oriented transforms~\cite{stencilflow2021,ujjainkar2023,dematteis2017patterns}.
-A \emph{window buffer} sits in front of the compute path, retaining only enough recent input to form successive windows without re-fetching from off-chip memory.
-Its organization largely determines both achievable throughput and on-chip memory cost~\cite{xu2024samt,stitt2018window,ujjainkar2023}.
+Sliding-window kernels read overlapping $K\times K$ neighborhoods from a two-dimensional stream~\cite{stitt2018window,stencilflow2021,dematteis2017patterns}.
+A window generator retains just enough recent input to form those neighborhoods without a second off-chip fetch.
+The generator's layout decides both the number of windows produced per cycle and the number of hard on-chip memory blocks the overlap occupies.
 
-FPGAs, with their reconfigurable and fine-grained parallel structure, are a natural platform for implementing spatial accelerators~\cite{xu2024samt,oliveira2021damov}.
-Scalability on these devices is increasingly constrained, however, by uneven growth across resource classes from one generation and price tier to the next.
-As shown in Table~\ref{tab:fpga_resources}, logic scales aggressively---from 242k LUTs in the Kintex KU040 to more than 4.0M LUTs in the flagship Virtex VU19P, a $16.85\times$ increase.
-On-chip memory grows far more modestly: BRAM capacity rises by only $3.60\times$ over the same span.
-DSP blocks scale even more slowly ($2.00\times$) and, on the largest device, fall further behind relative to available logic.
-This widening gap between compute throughput and locality-enabling on-chip memory limits spatial architectures that depend on deep local buffering or aggressive data reuse~\cite{Kumar2022ResourcesPowerEfficientFPGA}.
+Hard memories---FPGA block RAM and compiled SRAM macros---are sold as blocks with a small catalog of legal (word width, depth) pairs, not as a shapeless bit budget~\cite{guthaus2016openram}.
+Logic capacity on FPGA families has grown faster than on-chip memory.
+Table~\ref{tab:fpga_resources} records published UltraScale and UltraScale+ capacities for a mid-range Kintex part and a large Virtex part: look-up tables increase by $4.88\times$ while block RAM increases by $3.60\times$.
+A window organization whose block count tracks parallelism therefore competes with compute for a slower-growing resource.
+This table motivates the packing problem; the evaluation in Section~\ref{sec:eval} uses a Virtex-7 XC7VX690T, not these UltraScale devices.
 
-CPU and SoC platforms that attach windowing logic \emph{near} the core face a related memory-subsystem constraint.
-Unlike reconfigurable logic, the on-chip memory budget beside a general-purpose pipeline is fixed at tape-out: dedicated SRAM blocks, scratchpads, and cache ways must be shared among instruction and data working sets, accelerator staging buffers, and any line or window storage~\cite{guthaus2016openram}.
-Spatial extensions---whether a dedicated near-CPU buffer or a heterogeneous tile in the memory hierarchy---therefore inherit the same tension: parallelism in the compute path can grow, but the hard memories that keep that path fed without DRAM round-trips do not keep pace.
+Stitt et al.\ generate $p$ windows along a row by replicating wide line buffers~\cite{stitt2018window}.
+Their $p$ is horizontal.
+The parallelism $P$ in this paper is different: $P$ vertically stacked windows on one column, then a sweep in $X$.
+Equal windows-per-cycle does not imply equal DRAM bursts or equal fill cost.
+Section~\ref{sec:related} states that distinction once and does not treat the two schedules as interchangeable.
 
-This paper proposes a window buffer that sustains a streaming width~$P$ (windows, or input elements, per cycle) while consuming minimal on-chip memory.
-Classical line-buffer designs store full rows (or columns) at an effective word width proportional to~$P$~\cite{stitt2018window}.
-Consequently, as $P$ increases they consume more hard on-chip memory even though window formation typically requires only a modest vertical overlap, exacerbating the FPGA and SoC imbalances above.
-Every hard memory block freed from implementing the window buffer can hold intermediate results from computations, instead of those results spilling to off-chip DRAM.
-Neural-network pipelines are a concrete case: weights and activations that would otherwise rely on DRAM can remain on chip when the window buffer leaves more on-chip memory available for the rest of the pipeline.
+This paper's claim is narrow.
+The overlap array that holds $K-1$ elements per column has word width $(K-1)d$ and depth $I_c$.
+An estimate of the number of hard blocks for that array does not depend on $P$.
+The paper does \emph{not} claim that stored bits are independent of image width, that combiner logic is independent of $P$, or that the unit is a complete CPU memory-system integration.
 
-Our approach does not rely on new memory hardware or on changing the intrinsic width--depth organization of BRAM or SRAM blocks.
-We meet the design challenge by choosing the \emph{streaming order and buffering policy}---which inputs are retained on chip and how they are laid out---so the design maps cleanly onto available memory blocks and avoids growth with~$P$.
-We introduce a hybrid column--row scheme that streams vertical strips and stores only the vertical overlap needed to form subsequent windows.
-The resulting buffer keeps an on-chip memory footprint that stays nearly flat as parallelism increases, on FPGA fabrics and along a near-CPU datapath alike.
+The contributions are:
+\begin{enumerate}
+\item A parameter table and a FILL/STEADY invariant for the vertical-strip schedule, including the in-bounds condition on $H$ and $P$.
+\item A combiner specification as a tap on an aggregate of length $K-1+P$, with shift-and-OR as one circuit that realizes those taps when overlapping lanes are equal.
+\item A block-count estimate over coupled memory modes, using $K-1$ row memories for the row-major comparison throughout.
+\item An evaluation that reports this design's Virtex-7 logic versus $P$, this design's block RAM at one $(P,I_c)$ point, and a negative RISC-V feed-path measurement---without presenting published FPGA'18 tables as a reimplementation in the same tool.
+\end{enumerate}
 
-We evaluate the microarchitecture with FPGA post-place-and-route, establishing that scalable window delivery and low on-chip storage can be achieved together in hardware.
-When the buffer instead feeds a CPU compute path, the host input must be transformed to match the hybrid column--row schedule---vertical strips, horizontal sweeps, and orderly transitions across slices---so the buffer remains in steady state and can issue $P$ windows per cycle without stalling the core.
-Row-major or scan-line layouts produced by default are misaligned with that schedule.
-We also provide the software stack needed when this buffer feeds a CPU datapath: it performs the realignment of the host input stream so the buffer can be kept in steady state without stalls introduced only for layout.
+Section~\ref{sec:motivation} states the claim next to the packing figure.
+Section~\ref{sec:related} contrasts row-major generators, line-buffer coalescing, and programmable line buffers.
+Section~\ref{sec:architecture} gives the microarchitecture.
+Section~\ref{sec:analysis} gives the block-count arithmetic.
+Section~\ref{sec:eval} reports measurements that exist in this repository.
+Section~\ref{sec:limitations} lists what the measurements do not show.
 
-\begin{table*}[t]
+\begin{table}[t]
 \centering
-\caption{FPGA Resource Scaling Across Device Classes (Xilinx UltraScale/UltraScale+)}
+\caption{Published FPGA capacities for two Xilinx UltraScale-family devices. Ratios are relative to the KU040. Evaluation uses Virtex-7, not these parts.}
 \label{tab:fpga_resources}
-\begin{tabular}{lcccccccc}
+\begin{tabular}{lcccc}
 \toprule
-\textbf{Device} & \textbf{LUTs} & \textbf{xLUT} & \textbf{FFs} & \textbf{xFF} & \textbf{DSP} & \textbf{xDSP} & \textbf{BRAM} & \textbf{xBRAM} \\
+\textbf{Device} & \textbf{LUTs} & \textbf{FFs} & \textbf{DSP} & \textbf{BRAM} \\
 \midrule
-Kintex KU040 & 242,400 & 1.00$\times$ & 484,800 & 1.00$\times$ & 1,920 & 1.00$\times$ & 600 & 1.00$\times$ \\
-Virtex VU9P & 1,182,240 & 4.88$\times$ & 2,364,480 & 4.88$\times$ & 6,840 & 3.56$\times$ & 2,160 & 3.60$\times$ \\
-Virtex VU19P & 4,085,760 & 16.85$\times$ & 8,171,520 & 16.85$\times$ & 3,840 & 2.00$\times$ & 2,160 & 3.60$\times$ \\
+Kintex KU040 & 242{,}400 & 484{,}800 & 1{,}920 & 600 \\
+Virtex VU9P & 1{,}182{,}240 ($4.88\times$) & 2{,}364{,}480 ($4.88\times$) & 6{,}840 ($3.56\times$) & 2{,}160 ($3.60\times$) \\
 \bottomrule
 \end{tabular}
-\end{table*}
-
-\input{overview}
+\end{table}

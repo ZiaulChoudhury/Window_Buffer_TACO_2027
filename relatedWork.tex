@@ -1,23 +1,28 @@
 \section{Related Work}
-Window generation for sliding-window computations remains a critical bottleneck in FPGA-based image processing and machine learning accelerators. Recent research has focused on improving throughput, memory efficiency, and scalability as external memory bandwidth continues to increase in modern FPGA systems.
+\label{sec:related}
 
-The foundational architecture by Stitt et al.~\cite{stitt2018window} represents a seminal contribution to scalable window generation on high-bandwidth FPGA systems. Their design, validated on the Intel Broadwell+Arria 10 platform, achieves throughput scaling up to 330~GB/s through pipeline replication and demonstrates an 8.7$\times$ improvement over prior work. The architecture employs traditional line buffering strategies where multiple complete rows are stored in on-chip memory to form overlapping windows. While this approach successfully leverages high external bandwidth, the BRAM requirements scale linearly with the number of replicated pipelines---each pipeline replication requires \(K-1\) complete row buffers, where \(K\) is the window dimension. This multiplicative scaling factor imposes constraints on designs targeting ultra-high parallelism, as BRAM resources grow more slowly than logic resources across FPGA generations.
+Stitt et al.\ built a replicated row-major window generator for a Broadwell plus Arria~10 system and reported on-chip throughput scaling into the hundreds of gigabytes per second on that platform~\cite{stitt2018window}.
+Each replica stores $w_r$ full-width row memories, where $w_r$ is the window height; for a $K\times K$ window this paper takes $w_r=K-1$ (the current row is the live strip).
+Their parallelism $p$ is $p$ horizontally adjacent windows along a row.
+Block-RAM use in that design grows with the number of replicas because each replica is a wide, shallow FIFO bank.
+This paper uses a different parallel axis (vertical strips) and does not treat their published Arria~10 / Quartus resource grid as a Virtex-7 reimplementation.
 
-More recent efforts have explored alternative memory optimization strategies. Kyriakos et al.~\cite{kyriakos2022} developed a streamline FPGA accelerator for real-time image classification utilizing window generators with configurable shift registers. Their window generator architecture uses \(n\) shift registers, each containing one image row, to avoid pixel indexing and achieve improved performance. The design implements a double input buffer scheme and demonstrates full pipelining between input and convolution layers, achieving 270~MHz operation while consuming only 9.37\% of available BRAMs. However, the window generator still requires row-based storage proportional to image width.
+Kyriakos et al.\ implement a classification pipeline with $n$ shift registers, one per image row, and a double input buffer~\cite{kyriakos2022}.
+Kang's stream-based line buffer stores $K-1$ rows and pipelines consecutive CNN layers on chip~\cite{kang2022}.
+Both keep full-width rows.
+Chi and Cong optimize stencil \emph{compute} reuse on FPGAs~\cite{chi2020}; the buffering underneath remains a conventional line buffer.
 
-Kang~\cite{kang2022} introduced AoCStream, an all-on-chip CNN accelerator with stream-based line-buffer architecture that eliminates external memory dependency. The design achieves memory reduction by processing layers in a pipelined fashion with minimal intermediate storage---line buffers store only \(K-1\) rows required for convolution operations. While this approach successfully reduces memory footprint for moderate-sized images, the fundamental architecture still requires row-based buffering whose width scales with image dimensions, limiting applicability to very large frames or extreme parallelism scenarios. 
+Ujjainkar, Leng, and Zhu's ImaGen compiler allocates line buffers to minimize on-chip memory at a target throughput and coalesces multiple lines into one memory block when ports allow~\cite{ujjainkar2023}.
+Coalescing reduces internal fragmentation of a row- or column-major schedule.
+It does not change the parallel axis from horizontal windows to vertical strips.
+This paper does not repeat ImaGen's coalescing study on the same block-count metric; the distinction is the schedule, not a claim of a larger bit reduction than coalescing.
 
-Chi et al.~\cite{chi2020} addressed computation reuse for stencil accelerators on FPGAs, presenting provably optimal algorithms for design-space exploration. Their approach reduces LUT and DSP usage by 58.1\% and 54.6\% on average, achieving 2.3$\times$ speedup for compute-intensive kernels. While focused on computation reuse rather than memory optimization, their work highlights the importance of efficient buffering strategies for stencil operations, which share common data access patterns with window generators.
+Shi, Wong, and So's D-SWIM buffer programs line-buffer control at run time so image size can change without reconfiguration, with sub-$100$\,ns instruction load, and reports BRAM savings relative to the earlier SWIM organization~\cite{shi2019}.
+D-SWIM still stores full-width lines; the number of line buffers equals stencil height.
+Runtime registers for $K$ and $I_c$ in Section~\ref{sec:architecture} are similar in role to D-SWIM's programmable control, not a replacement for it.
 
-Ujjainkar et al.~\cite{ujjainkar2023} developed ImaGen, a compiler framework that formulates line buffer allocation as a constrained optimization problem to minimize on-chip memory while maintaining maximum throughput. Their approach introduces line buffer coalescing techniques that merge multiple lines into single memory blocks, achieving up to 86\% reduction in on-chip memory usage. However, the optimization targets conventional row-major or column-major streaming patterns and does not fundamentally alter the dependency between parallelism factor and buffer memory requirements.
+SASA balances on-chip buffering against HBM bandwidth for stencil accelerators while retaining row buffers~\cite{tian2023}.
+Mayer et al.\ apply polyhedral tiling to FPGA stencils with shared buffers~\cite{mayer2024}.
+Our earlier TACO paper, FlowPix, maps image pipelines onto an FPGA overlay; its window abstraction is row-oriented~\cite{flowpix2023}.
 
-Shi et al.~\cite{shi2019} proposed the dynamically-programmable D-SWIM buffer architecture to enable seamless image size switching without FPGA reconfiguration. D-SWIM reorganizes on-chip memory control to support arbitrary image sizes with sub-100ns switching delay, achieving up to 56\% BRAM savings compared to prior SWIM architectures while maintaining 4.5~Giga Pixel/s throughput. The architecture demonstrates impressive flexibility through runtime programmability, but the underlying line buffer structure still maintains full-width row storage proportional to image dimensions.
-
-Recent work has also investigated holistic optimization frameworks for FPGA accelerators. Tian et al.~\cite{tian2023} presented SASA, a scalable stencil acceleration framework optimizing hybrid spatial and temporal parallelism on HBM-based FPGAs. Their framework addresses the challenge of balancing on-chip buffering with external memory bandwidth, though it maintains conventional row-buffer architectures. Similarly, Mayer et al.~\cite{mayer2024} employed polyhedral methods to optimize stencil operations on FPGAs using loop tiling and buffer management, demonstrating improved locality but not addressing the fundamental parallelism-memory scaling issue.
-
-Compilers and overlays for image pipelines (e.g., FlowPix~\cite{flowpix2023}) improve mapping and locality for streaming operators, but typically retain a conventional row-oriented window abstraction underneath.
-
-In contrast, this work changes the \emph{streaming order and block shape} itself: a \textbf{hybrid column--row traversal} keeps the number of hard memory blocks nearly constant as parallelism grows, rather than replicating wide row buffers per parallel lane.
-The same narrow--deep block shape targets FPGA BRAM modes and the word$\times$depth SRAM blocks used in CPU SoCs~\cite{guthaus2016openram}.
-We evaluate memory-block counts on an FPGA substrate and position the generator as a window FU that can also sit in a CPU memory hierarchy.
-Runtime selection of kernel and slice width (within synthesized maxima) is similar in spirit to programmable buffers such as D-SWIM~\cite{shi2019}. 
+The remainder of this paper develops one alternative: vertical-strip streaming with a per-column overlap of $K-1$ elements, so that the overlap array's block-count estimate does not grow with $P$.

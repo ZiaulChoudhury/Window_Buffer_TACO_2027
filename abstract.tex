@@ -1,11 +1,17 @@
 \begin{abstract}
-Window generators assemble overlapping data windows from a streaming input and are a recurring building block in image processing, stencil, and machine-learning pipelines---on FPGA spatial accelerators and as functional units beside CPUs.
-Traditional designs buffer full rows (or columns) at a word width that grows with the parallelism factor~$P$.
-Mapped onto hard on-chip memories---FPGA BRAMs or CPU/ASIC SRAM blocks with fixed word-width$\times$depth organizations---that \emph{block shape} needs more physical memory blocks as~$P$ increases.
+A window generator forms overlapping $K\times K$ neighborhoods from a stream.
+Let $P$ be the number of vertically adjacent windows emitted per cycle, $I_c$ the image width in elements, and $d$ the element bit-width.
+A row-major line buffer stores $K-1$ rows at word width $P\cdot d$.
+Mapped onto hard on-chip memories---FPGA block RAM or SRAM macros with a catalog of coupled width--depth modes---that word width tiles onto more physical blocks as $P$ grows.
 
-This paper presents a hybrid column--row window generator that stores only a narrow vertical overlap, yielding a \emph{narrow--deep} block shape whose number of memory blocks stays nearly independent of~$P$, while still holding the usual $\Theta(K\cdot I_c\cdot d)$ bits of window overlap.
-The same shape matches depth-oriented BRAM modes on FPGAs and common SRAM block sizes used in CPU SoCs.
+This paper specifies a hybrid column--row schedule: the host streams vertical strips of height $P$ in horizontal sweeps, and the overlap array stores $K-1$ elements per column.
+The overlap array then has word width $(K-1)d$ and depth $I_c$, so its block-count estimate does not contain $P$.
+Stored bits remain $\Theta((K-1)\cdot I_c\cdot d)$.
+Combiner logic and the length-$(K-1+P)$ aggregate still grow with $P$.
+The claim is therefore independence of \emph{overlap-array block count} from $P$, not independence from the on-chip memory budget, and not independence of logic.
 
-We evaluate the architecture as a window FU on a Virtex-7 XC7VX690T: post-place-and-route shows up to a $75\times$ reduction in BRAM blocks versus a row-major reference at $P{=}512$ ($9\times9$), with modest LUT/FF overhead at low~$P$ that often reverses at high~$P$.
-The formulation and interface are platform-agnostic so the same FU can be integrated into a CPU memory hierarchy as well as FPGA fabrics.
+Place-and-route of this window unit on a Virtex-7 XC7VX690T shows LUT and flip-flop counts that increase with $P$.
+Reported block-RAM counts at a single point ($P{=}512$, $1024\times1024$, 8-bit) are $4$, $8$, $10$, and $15$ blocks for $K\in\{3,5,7,9\}$.
+Those counts are not a matched comparison against Stitt et al., whose published resources were obtained on a different device and tool.
+A cycle-accurate attachment to an in-order RISC-V core is reported as a negative feed-path result: with one outstanding load, the unit is idle for $91$--$93\%$ of counted cycles.
 \end{abstract}

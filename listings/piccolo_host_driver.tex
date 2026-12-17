@@ -1,6 +1,6 @@
-% Part II: host strip packing, feed driver, and custom-instruction hook (Piccolo SDK).
+% Host strip packing, feed driver, and custom-instruction hook (Piccolo SDK).
 \begin{lstlisting}[style=aiecode,
-    caption={Host preprocessing: one vertical strip per image column ($P$ row-major bytes packed into 8~bytes).},
+    caption={Smoke-test packing: rows $0..P{-}1$ of each column packed into 8~bytes. Not the FILL/STEADY schedule of Section~\ref{sec:architecture}.},
     label={listing:piccolo_strip_pack},
     basicstyle=\footnotesize\ttfamily,
     frame=single,

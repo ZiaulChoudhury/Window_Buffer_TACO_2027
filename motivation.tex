@@ -1,0 +1,50 @@
+\section{Motivation}
+\label{sec:motivation}
+
+\begin{table}[t]
+\centering
+\caption{Symbols used throughout. $P$ has this meaning only.}
+\label{tab:params}
+\begin{tabular}{cl}
+\toprule
+\textbf{Symbol} & \textbf{Meaning} \\
+\midrule
+$K$ & Window height and width (square $K\times K$, unit stride) \\
+$P$ & Vertically adjacent windows emitted per STEADY cycle; STEADY strip height \\
+$I_c$ & Slice width in elements \\
+$H$ & Slice height in elements \\
+$d$ & Element bit-width \\
+$K_{\max},P_{\max},W_{\max}$ & Synthesized maxima for $K$, $P$, and $I_c$ \\
+$C_w$ & Overlap-array word width, $(K_{\max}-1)d$ bits \\
+$C_r$ & Number of fully written rows (FILL/STEADY counter) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:params} fixes the parameters.
+A unit-stride $K\times K$ scan over an $I_c\times H$ slice needs $K-1$ previously seen rows (or columns) plus the current row.
+Those $K-1$ rows are the overlap.
+The bit volume of the overlap is $(K-1)\times I_c\times d$ and does not shrink under the schedule below.
+
+What can change is the \emph{shape} of that storage when it is tiled onto hard blocks.
+A row-major generator that emits $P$ horizontal windows per cycle stores each of the $K-1$ rows at word width $P\cdot d$ and depth $\lceil I_c/P\rceil$.
+As $P$ grows, each row memory becomes wider and shallower.
+On a catalog whose widest cheap mode is still much narrower than $P\cdot d$, the extra width is paid as extra blocks.
+
+Figure~\ref{fig:streaming_schemes} shows the alternative used here.
+The host streams a vertical strip of $P$ elements from one column, then the next column, sweeping left to right.
+The overlap array keeps $K-1$ elements \emph{per column}, so one memory of width $(K-1)d$ and depth $I_c$ holds the entire overlap.
+$P$ does not appear in that width or depth.
+The same $P$ windows per cycle are produced, but they are stacked in $Y$ rather than adjacent in $X$.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[scale=0.7]{figures/column_row_major.eps}
+\caption{Row-major and column-major streams buffer a full line at width proportional to $P$. The hybrid schedule streams height-$P$ column strips in $X$ and buffers $K-1$ elements per column. (c)~$K{=}3$, $P{=}2$: $P$ windows per cycle with a narrower overlap region (green).}
+\label{fig:streaming_schemes}
+\end{figure*}
+
+The claim, stated once: the estimated number of hard memory blocks for the overlap array is independent of $P$.
+Logic that fans the length-$(K-1+P)$ aggregate out to $P$ windows is not independent of $P$.
+Image width $I_c$ remains in the depth term, so the design is not independent of the on-chip memory budget.
+Freed blocks may be used for weights or activations; that is a use of leftover capacity, not a proof that the budget vanished.

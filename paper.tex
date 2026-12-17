@@ -100,11 +100,13 @@
 \usepackage{amsthm}
 \theoremstyle{definition}
 \newtheorem{definition}{Definition}[section]
+\theoremstyle{plain}
+\newtheorem{lemma}{Lemma}[section]
 
 % Document starts
 \begin{document}
 % Title portion. Note the short title for running heads
-\title{A Scalable Window Generator with Near-Constant Buffer Cost and Its Integration with a CPU Memory System}
+\title{A Window Generator with Parallelism-Independent Overlap-Array Block Count}
 
 \author{Ziaul Choudhury}
 \email{ziaul.c@research.iiit.ac.in}
@@ -135,7 +137,7 @@
 \ccsdesc[500]{Computer systems organization~Reconfigurable computing}
 
 
-\keywords{Window generators, Line buffers, FPGA accelerators, Stencil computation, On-chip memory}
+\keywords{Window generators, Line buffers, FPGA accelerators, Stencil computation, On-chip memory, Sliding windows}
 
 \input{abstract.tex}
 
@@ -147,10 +149,11 @@
 
 
 \input{introduction}
+\input{motivation}
 \input{relatedWork}
 \input{architecture}
+\input{analysis}
 \input{experiments}
-%\input{relatedworks}
 \input{conclusion}
 \bibliographystyle{ACM-Reference-Format}
 \bibliography{flowcnn}

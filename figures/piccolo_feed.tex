@@ -1,4 +1,4 @@
-% Piccolo Part II: win.start feed path (compile with paper.tex tikz libraries).
+% RISC-V feed path (compile with paper.tex tikz libraries).
 \begin{figure}[t]
 \centering
 \begin{tikzpicture}[
@@ -8,23 +8,24 @@
     arrow/.style={-{Stealth[length=2mm]}, thick}
 ]
 \node[block, fill=blue!8] (cpu) {RV32 Piccolo\\Stage2 \texttt{win.*}};
-\node[block, fill=orange!12, right=of cpu] (wbuf) {\texttt{WindowBuffer}\\depth-2 strip buf};
-\node[block, fill=green!10, right=of wbuf] (line) {\texttt{mkLine}};
-\node[block, fill=green!10, right=of line] (merge) {\texttt{mkMerge}};
-\node[block, fill=gray!12, below=1.1cm of cpu] (dmem) {Near\_Mem D\$\\\texttt{CACHE\_LD} (1 MSHR)};
-\node[block, fill=gray!8, below=1.1cm of wbuf] (sram) {Strip array\\in DRAM @ \texttt{base}};
+\node[block, fill=orange!12, right=of cpu] (wbuf) {Window wrapper\\depth-2 strip buf};
+\node[block, fill=green!10, right=of wbuf] (line) {overlap array};
+\node[block, fill=green!10, right=of line] (merge) {combiner};
+\node[block, fill=gray!12, below=1.1cm of cpu] (dmem) {data cache\\one outstanding load};
+\node[block, fill=gray!8, below=1.1cm of wbuf] (sram) {strip array\\in memory at \texttt{base}};
 
 \draw[arrow] (cpu) -- node[above, font=\scriptsize] {sideband} (wbuf);
 \draw[arrow] (wbuf) -- (line);
 \draw[arrow] (line) -- (merge);
-\draw[arrow] (cpu.south) -- ++(0,-0.35) -| node[pos=0.25, left, font=\scriptsize] {\texttt{win\_mem\_tick}} (dmem.north);
+\draw[arrow] (cpu.south) -- ++(0,-0.35) -| node[pos=0.25, left, font=\scriptsize] {load tick} (dmem.north);
 \draw[arrow] (dmem.east) -| node[pos=0.25, below, font=\scriptsize] {64b beat} (wbuf.south);
 \draw[arrow] (sram.north) -- node[left, font=\scriptsize] {loads} (dmem.south);
 \draw[arrow] (cpu.south west) -- ++(-0.2,-0.6) -| (sram.west)
     node[pos=0.15, left, font=\scriptsize] {\texttt{win.start(base,count)}};
-
-\node[align=left, font=\scriptsize, below=0.15cm of merge] (note) {};
 \end{tikzpicture}
-\caption{Part~II feed path: \texttt{win.start} triggers data-cache loads from the strip array; a two-entry buffer in \texttt{WindowBuffer} overlaps pushing strip~$N$ into the line buffer with loading strip~$N{+}1$. Only one cache load runs at a time on this core.}
+\caption{Simulated RISC-V feed path.
+\texttt{win.start} performs data-cache loads from a strip array.
+A two-entry queue can overlap pushing strip $N$ into the overlap array with loading strip $N{+}1$.
+This core issues one cache load at a time on that path.}
 \label{fig:piccolo_feed}
 \end{figure}

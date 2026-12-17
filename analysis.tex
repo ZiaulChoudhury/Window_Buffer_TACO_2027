@@ -1,0 +1,72 @@
+\section{Block-count analysis}
+\label{sec:analysis}
+
+FPGA block RAM and many SRAM compilers offer a catalog of coupled modes: each mode is a pair $(W_{\mathrm{mode}},D_{\mathrm{mode}})$ with $W_{\mathrm{mode}}\cdot D_{\mathrm{mode}}$ equal to the block capacity (18\,Kb or 36\,Kb on Xilinx 7-series), not two independent axes.
+An estimate of the number of blocks needed to realize a logical array of width $W$ and depth $D$ is
+\begin{equation}
+\label{eq:nbram}
+N_{\mathrm{blk}}(W,D)
+  = \min_{\mathrm{mode}}
+    \left\lceil\frac{W}{W_{\mathrm{mode}}}\right\rceil
+    \left\lceil\frac{D}{D_{\mathrm{mode}}}\right\rceil.
+\end{equation}
+The minimum is over the catalog.
+Equation~\eqref{eq:nbram} ignores dual-port collisions on the same column, cascade wiring, and the ninth parity bit.
+It is an estimate, not a bound.
+
+This paper uses the 36\,Kb catalog
+$\{(18,2048),\ (36,1024),\ (72,512)\}$
+for the worked table, matching the modes named in earlier drafts.
+
+\subsection{Row-major overlap}
+A row-major generator that emits $P$ horizontal windows per cycle stores $K-1$ row memories (the live row is the incoming strip).
+Each memory has width $W_{\mathrm{row}}=P\cdot d$ and depth $D_{\mathrm{row}}=\lceil I_c/P\rceil$, so
+\begin{equation}
+\label{eq:nrow}
+N_{\mathrm{row}}
+  = (K-1)\,N_{\mathrm{blk}}(P\cdot d,\ \lceil I_c/P\rceil).
+\end{equation}
+Related work and the experimental baseline text use $K-1$; the analytic table no longer uses a leading factor of $K$.
+$N_{\mathrm{row}}$ is not monotone in $P$: width tiles grow with $P$ while depth tiles shrink as $\lceil I_c/P\rceil$.
+On width-limited modes the net trend is upward; that is a tendency, not a theorem, and it is why Table~\ref{tab:bram_analytic} lists $P$ rather than a single point.
+
+\subsection{Hybrid overlap}
+The overlap array of Section~\ref{subsec:memory_module} has
+\[
+W_{\mathrm{hyb}}=(K-1)d,\qquad D_{\mathrm{hyb}}=I_c,
+\]
+and
+\begin{equation}
+\label{eq:nhyb}
+N_{\mathrm{hyb}} = N_{\mathrm{blk}}((K-1)d,\ I_c).
+\end{equation}
+$P$ does not appear.
+$N_{\mathrm{hyb}}$ still grows with $I_c$ as $\lceil I_c/D_{\mathrm{mode}}\rceil$ once the image is deeper than one block.
+
+Table~\ref{tab:bram_analytic} instantiates~\eqref{eq:nrow}--\eqref{eq:nhyb} for $I_c=1024$, $d=8$, and $K=3$ ($K-1=2$).
+Hybrid remains $1$ block across the $P$ sweep on this catalog.
+Row-major is $2$ blocks at $P=2$ and $8$, then rises.
+These integers are the formula, not place-and-route.
+
+\begin{table}[t]
+\centering
+\caption{Tiling estimate~\eqref{eq:nbram} on the catalog $\{(18{\times}2048),\ (36{\times}1024),\ (72{\times}512)\}$ for $I_c{=}1024$, $d{=}8$, $K{=}3$ ($K-1{=}2$ row memories). Hybrid $N_{\mathrm{hyb}}$ does not depend on $P$. Not a Vivado report.}
+\label{tab:bram_analytic}
+\begin{tabular}{ccccc}
+\toprule
+$P$ & $W_{\mathrm{row}}$ & $D_{\mathrm{row}}$ & $N_{\mathrm{row}}$ & $N_{\mathrm{hyb}}$ \\
+\midrule
+2 & 16 & 512 & 2 & 1 \\
+8 & 64 & 128 & 2 & 1 \\
+16 & 128 & 64 & 4 & 1 \\
+32 & 256 & 32 & 8 & 1 \\
+64 & 512 & 16 & 16 & 1 \\
+128 & 1024 & 8 & 30 & 1 \\
+256 & 2048 & 4 & 58 & 1 \\
+512 & 4096 & 2 & 114 & 1 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+For $K=5$ at the same $I_c$ and $d$, $W_{\mathrm{hyb}}=32$ still fits one $36{\times}1024$ block ($N_{\mathrm{hyb}}=1$), while $N_{\mathrm{row}}$ uses the factor $K-1=4$ rather than $K=5$.
+The case $(K,P,d)=(5,16,8)$ that previously printed $N_{\mathrm{row}}=10$ was using the factor $K$; with $K-1$ it is $8$.

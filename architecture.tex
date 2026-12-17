@@ -1,74 +1,116 @@
-
 \section{Window Generator Architecture}
-This section describes the proposed window generator architecture.
-The parameter $P$ is the number of windows produced per cycle and matches the off-chip streaming width (elements per cycle).
-We focus on \emph{unit-stride} sliding windows; larger strides are supported but reduce reuse.
+\label{sec:architecture}
 
-The generator has two primary components: a memory module and a combiner.
-The memory module forms aggregate vectors from the input stream; each aggregate holds the column taps of multiple vertically overlapping windows.
-For example, aggregate $[1,2,3,4,5]$ with a $3\times3$ kernel yields columns $[1,2,3]$, $[2,3,4]$, and $[3,4,5]$.
-The combiner disaggregates these aggregates over successive cycles into full $K\times K$ windows (three aggregates yield three $3\times3$ windows in the example).
+The window unit has two blocks: an overlap array (memory module) and a combiner.
+In STEADY, the overlap array emits one aggregate vector of length $K-1+P$ per column beat; the combiner turns that vector into $P$ column taps of length $K$.
+$K$ consecutive column taps form $P$ stacked $K\times K$ windows.
+The design is unit-stride; a larger stride is a thinning of the same taps and is not developed here.
 
-\paragraph{Synthesize-once, configure-later.}
-Synthesis fixes maxima $K_{\max}$, $P_{\max}$, and $W_{\max}$ (and element width $d$).
-At runtime, an 8-bit kernel register selects active $K\le K_{\max}$ and a 16-bit width register sets slice width $I_c\le W_{\max}$.
-Operation depends on slice width, not slice height.
+Synthesis fixes $K_{\max}$, $P_{\max}$, $W_{\max}$, and $d$.
+At run time an 8-bit kernel register selects $K\le K_{\max}$ and a 16-bit width register selects $I_c\le W_{\max}$.
+Operation depends on slice width, not on slice height, except for the in-bounds test in Lemma~\ref{lem:windows}.
 
-\begin{figure}
+\begin{figure}[t]
 \centering
- \includegraphics[scale=0.7]{figures/new_mem_design.eps}
-\caption{Schematic of the memory module. Aggregated vectors are sent to the combiner unit after a sequence of shift and concatenate operations.} 
- \label{fig:detailed_design}
+\includegraphics[scale=0.7]{figures/new_mem_design.eps}
+\caption{Overlap array: word $j$ holds the newest $K-1$ elements of column $j$. A STEADY beat concatenates that word with a height-$P$ strip and writes back the newest $K-1$ elements.}
+\label{fig:detailed_design}
 \end{figure}
 
-\subsection{Memory Module}
+\subsection{Overlap array}
 \label{subsec:memory_module}
-The memory block forms the core of the window generator’s data management subsystem. It is responsible for buffering, updating, and supplying input data to the downstream \emph{Combiner Unit} in a continuous streaming fashion. The streaming process begins at the CPU host, which transmits the input tensor to the FPGA as a sequence of \emph{vertical strips}—each representing a contiguous set of elements from a single column across multiple rows. These strips capture the column-wise spatial context required for constructing parallel windows. The CPU streams them sequentially into the memory module, ensuring that each strip aligns precisely with its corresponding column position in the input slice.
 
-Architecturally, the memory module is implemented as a \emph{circular buffer} using on-chip BRAMs. The buffer operates as a First-In–First-Out (FIFO) queue where new vertical strips are enqueued at one end while the oldest is simultaneously dequeued from the other. This structure enables uninterrupted streaming, as new rows seamlessly replace obsolete ones. The buffer consists of $W_{\text{max}}$ memory words, each of width $C = (K_{\text{max}} - 1) \times d$ bits, where $W_{\text{max}}$/$K_{max}$ denotes the maximum slice width/window dimension supported by the design and $d$ represents the bit-width of each data element. Each memory word corresponds to one vertical strip. To support simultaneous enqueue and dequeue operations each cycle, the circular buffer employs \emph{dual-ported BRAMs} with independent read and write ports.
+Word $j$ of the overlap array holds the newest $K-1$ elements of column $j$.
+The array has $W_{\max}$ words of width $C_w=(K_{\max}-1)d$ bits.
+A dual-ported hard memory supplies one read and one write to the same column in one cycle; the tiling estimate in Section~\ref{sec:analysis} does not model port conflicts, cascade, or parity bits.
 
-The memory operation proceeds in two phases: the \emph{initial fill phase} and the \emph{steady-state phase}. During the \textbf{initial fill phase}, the CPU streams the first $(K-1) \times I_c$ elements of the input tensor as vertical strips of height $(K-1)$. These strips collectively establish the full vertical context required for the first valid window formation. For a given column $j$, the incoming vector $[r_1, r_2, \ldots, r_{K-1}]$—where each $r_i$ represents one data element (of width $d$) from successive rows of that column—is written directly into the BRAM word corresponding to that column position. In this phase, the design intentionally does \textbf{not} use the full streaming bandwidth $P$, as only $(K-1)$ rows per column are needed to populate the vertical context. No concatenation or shifting occurs; the purpose is purely to initialize the buffer. A counter $C_r$ tracks the current row index and is incremented after every $I_c$ transfers, marking the end of a horizontal sweep. By the end of this phase, the buffer holds $(K-1)$ rows across all columns, forming the initial vertical context of size $(K-1) \times I_c$.
+Rows and columns are $0$-indexed.
+Let $x(r,c)$ be the element at row $r$, column $c$.
+A counter $C_r$ is the number of fully written rows; it increases by one after each horizontal sweep of $I_c$ column beats.
 
-Once the first $(K-1)$ rows have been streamed ($C_r > K-1$), the memory module transitions into the lateral streaming phase, which is also the \textbf{steady-state phase}. In this mode, the CPU begins transmitting full $P$-sized vertical strips per cycle. For each new strip, the buffer first dequeues a $(K-1)$-element context vector from the memory location corresponding to the current column position. The dequeued vector is concatenated with the incoming strip to form a \emph{aggregate vector} of length $(K-1 + P)$. Before concatenation, the new strip is left-shifted by $(K-1)$ positions to make room for the deque-ed vector. The aggregate vector is forwarded to the combiner for disaggregation.
-Before enqueuing back into memory, it is right-shifted so that only the most recent $(K-1)$ elements---the updated vertical context for that column---are retained.
-This dequeue--concatenate--enqueue sequence repeats for every column. When the buffer pointers reach the end of the slice, they wrap around, ensuring continuous circular operation without stalls.
+\paragraph{FILL.}
+For $C_r=0,\ldots,K-2$, the host sends a strip of height $1$ (not $P$) for each column.
+Word $c$ is packed with $x(0,c),\ldots,x(K-2,c)$.
+No aggregate is emitted.
+After these $K-1$ rows, $C_r=K-1$ and the machine enters STEADY.
+The earlier wording $C_r>K-1$ after $K-1$ rows was an off-by-one; FILL ends at $C_r=K-1$.
 
-To illustrate, consider a kernel size $K = 3$ ($K - 1 = 2$) and $P = 3$. During the initial fill phase, the CPU streams $2 \times I_c$ elements, storing them as two-element vertical contexts for each column: $[r_1, r_2]$. In the steady-state phase, it begins sending new three-element strips such as $[r_3, r_4, r_5]$. For a given column $j$, the stored context $[r_1, r_2]$ is concatenated with the new strip to form $[r_1, r_2, r_3, r_4, r_5]$. After processing, only $[r_4, r_5]$—the last two elements—are retained in the buffer. This ensures that the memory always maintains an up-to-date vertical context for each column as new data arrives. 
+\paragraph{STEADY.}
+For a strip of rows $[r,\,r+P)$ on column $c$, with $r\ge K-1$, the unit reads word $c$ (a $(K-1)$-vector $v$), concatenates the incoming strip $s$ of height $P$ to form the aggregate
+\[
+A = v\parallel s
+\]
+of length $K-1+P$, forwards $A$ to the combiner, and writes back the newest $K-1$ elements of $A$.
+For $K=3$ and $P=3$, FILL stores $[x(0,c),x(1,c)]$; the first STEADY strip $[x(2,c),x(3,c),x(4,c)]$ yields $A=[x(0,c),\ldots,x(4,c)]$ and the write-back $[x(3,c),x(4,c)]$.
+Skipping the $P$ interior rows in the stored word is correct only if the combiner emits $P$ vertical windows that cover those rows (Lemma~\ref{lem:windows}).
 
-\subsection{Combiner Unit}
-This section now shifts focus from the memory module to the \textit{Combiner Unit}, which constructs disaggregated column vectors from the aggregated column vector streamed by the memory module. Architecturally, the Combiner Unit adopts a tree-like hierarchical organization composed of multiple levels of \textit{Shift-and-OR} (SHOR) blocks. Each SHOR block performs controlled logical-shift and bitwise-OR operations to merge input vectors, progressively assembling the final columns required for window formation. The depth of the tree corresponds to the maximum supported window dimension, denoted as $K_{\text{max}}$.
+\begin{lemma}[STEADY windows]
+\label{lem:windows}
+After a STEADY beat on column $c$ with strip rows $[r,\,r+P)$, the combiner (Section~\ref{subsec:combiner}) produces $P$ column vectors whose top rows are $r-(K-1)+i$ for $i=0,\ldots,P-1$.
+Those columns are in-bounds in $Y$ if and only if $r\ge K-1$ and $r+P\le H$.
+A full $K\times K$ window with top-left $(r-(K-1)+i,\,c)$ is available after $K$ consecutive STEADY beats ending at column $c$; the first $K-1$ columns of each sweep are a horizontal fill.
+\end{lemma}
 
-At level $j$ of the tree, multiple SHOR blocks operate in parallel. A SHOR block at index $i$ receives two input vectors from level $(j-1)$—specifically from blocks $i$ and $i+1$. With each successive level, the number of SHOR blocks decreases, eventually reaching $P_{\text{max}}$, which represents the maximum runtime parallelism supported by the architecture. Each SHOR block consists of a \textit{shift unit}, an \textit{OR unit}, and a \textit{2:1 multiplexer}. Functionally, the block either concatenates its two input vectors through the shift-and-OR operation or forwards the left input unchanged to the next level, depending on control bits determined by the 8-bit kernel register.
+A complete partition of rows $\{K-1,\ldots,H-1\}$ into strips of height $P$ requires
+\begin{equation}
+\label{eq:hmodp}
+(H-(K-1)) \bmod P = 0.
+\end{equation}
+If~\eqref{eq:hmodp} fails, the last strip has height $h<P$ and must be zero-padded.
+Padding with rows of the next depth slice mixes two channels into one window; this paper does not claim that a barrel shifter makes that mix correct.
+The Piccolo tests in Section~\ref{sec:eval} use small $H$ that do not always satisfy~\eqref{eq:hmodp}; they are feed-path measurements, not a proof of the lemma.
 
-The concatenation process operates as follows: the left input vector is bitwise OR-ed with a shifted version of the right input vector, where the shift offset equals the element width $d$ (for example, $d=8$ for 8-bit data). Figure~\ref{fig:shortree2} illustrates the internal architecture of the Combiner Unit, showing how the shift and OR stages are organized hierarchically. Consider an aggregated vector of five elements, $[1, 5, 9, 13, 17]$. This vector is processed through a three-level Combiner tree to generate three disaggregated columns, each of length three. These columns correspond to spatially adjacent regions that form $3\times3$ windows. In the first level, each SHOR block merges neighboring input vectors (for instance, $[1,5]$, $[5,9]$, and $[9,13]$). At the second level, pairs of two-element vectors combine to form three-element vectors—e.g., $[1,5]$ and $[5,9]$ merge into $[1,5,9]$. This is achieved by extending the left vector to $X = [1,5,0]$, shifting the right vector by $d$ bits to $Y = [0,5,9]$, and then performing a bitwise OR between $X$ and $Y$. This operation preserves overlapping elements while correctly aligning new entries.
+\subsection{Combiner}
+\label{subsec:combiner}
 
-Although the example focuses on a $3\times3$ window, the same Combiner structure scales naturally to larger kernels such as $5\times5$ or $7\times7$. Increasing the kernel size simply deepens the tree by adding additional SHOR levels, each employing the same shift-and-OR logic with updated control parameters. For instance, a $5\times5$ configuration requires four levels to produce five-element columns, while a $7\times7$ configuration extends to six levels. Each added level expands the receptive field by one element per direction without changing the underlying dataflow or control interface. This recursive and hierarchical organization makes the Combiner Unit inherently scalable. It can dynamically adapt to varying kernel sizes using a consistent architectural template. To ensure correct window alignment, the shift-and-OR operation is activated only up to the level corresponding to the active kernel size $K$; any remaining levels act as pass-through stages that forward zero-padded vectors until they reach the output stage. 
+The combiner is a tap on $A$, not a parent-pointer reduction of disjoint halves.
 
+\begin{algorithm}[t]
+\caption{Column taps from one aggregate}
+\label{alg:combine}
+\begin{algorithmic}[1]
+\Require aggregate $A[0..K+P-2]$, kernel $K$, parallelism $P$
+\Ensure column vectors $C_0,\ldots,C_{P-1}$, each of length $K$
+\For{$i \leftarrow 0$ \To $P-1$}
+    \State $C_i \leftarrow A[i..i+K-1]$
+\EndFor
+\State \Return $C_0,\ldots,C_{P-1}$
+\end{algorithmic}
+\end{algorithm}
 
-\begin{figure}
+Algorithm~\ref{alg:combine} is the specification.
+A shift-and-OR (SHOR) cell is one circuit for a single tap extension: given vectors $U$ and $V$ whose overlapping $d$-bit lanes are equal, zero-extend $U$, shift $V$ by $d$ bits, and bitwise-OR.
+The overlapping-lane precondition holds when $U$ and $V$ are consecutive taps of the same $A$ (Figure~\ref{fig:shortree}).
+A chain that grows span by one element per level has depth $K-1$ from unit-length leaves.
+The prototype's level counts in Figures~\ref{fig:shortree2}--\ref{fig:shortree} are an implementation of that tap network; they are not $\log K$ and they are not used as a complexity bound.
+For runtime $K<K_{\max}$, levels beyond $K-1$ pass the left input through.
+The output width is $P_{\max}$ columns; unused lanes are idle.
+
+\begin{figure}[t]
 \centering
- \includegraphics[scale=0.7]{figures/shorTree.eps}
-\caption{Internal architecture of the Combiner Unit, showing the tree-like hierarchy of Shift-and-OR (SHOR) blocks. Each level merges adjacent input vectors through controlled shift and OR operations.}    
+\includegraphics[scale=0.7]{figures/shorTree.eps}
+\caption{SHOR tap network. Each cell concatenates adjacent subvectors of $A$ by a $d$-bit shift and bitwise OR, under the overlapping-lane precondition.}
 \label{fig:shortree2}
 \end{figure}
 
-\begin{figure}
+\begin{figure}[t]
 \centering
- \includegraphics[scale=0.6]{figures/shor_tree_example.eps}
-\caption{Example illustrating the operation of the Combiner Unit. An aggregated vector of five elements is processed through a three-level SHOR tree to generate three disaggregated column tensors, each corresponding to a $3\times3$ computation window.}    
+\includegraphics[scale=0.6]{figures/shor_tree_example.eps}
+\caption{Worked taps for $K{=}3$, $P{=}3$: $A=[1,5,9,13,17]$ yields columns $[1,5,9]$, $[5,9,13]$, and $[9,13,17]$. Adjacent pairs at the first level overlap on purpose.}
 \label{fig:shortree}
 \end{figure}
 
-\subsection{Host Interface}
+\subsection{Host schedule}
 \label{subsec:host_interface}
-The hybrid schedule requires the host to deliver \emph{vertical strips} in horizontal sweeps.
-The CPU therefore transposes each depth slice and packs slices into a compact host buffer that is streamed to the FPGA (Figure~\ref{fig:hostinterface}).
-Transpose of one slice can overlap packing/streaming of another.
 
-\begin{figure}
+The host must emit FILL rows and then STEADY strips in column-major order within each sweep (Figure~\ref{fig:hostinterface}).
+Listing~\ref{listing:host_pack} transposes one depth slice and packs it into a host buffer that can overlap with streaming of the previous slice.
+When~\eqref{eq:hmodp} does not hold, the last strip must be zero-padded; Listing~\ref{listing:host_pack} does not implement that pad.
+
+\begin{figure}[t]
 \centering
- \includegraphics[scale=0.7]{figures/host.eps}
-\caption{Host packing of three IFMAP slices (A, B, C) into a single stream consumed by the FPGA.}
+\includegraphics[scale=0.7]{figures/host.eps}
+\caption{Host packing of three depth slices into one stream. Each slice is transposed so that a column strip is contiguous.}
 \label{fig:hostinterface}
 \end{figure}
 
@@ -80,10 +122,12 @@ const int W = 5, H = 5, D = 3, P = 2;
 int host_buffer[2 * H][W];
 int row_offset = 0;
 
-// Transpose HxW -> WxH
-void transpose(int in[H][W], int out[W][H]) {}
+void transpose(int in[H][W], int out[W][H]) {
+    for (int r = 0; r < H; r++)
+        for (int c = 0; c < W; c++)
+            out[c][r] = in[r][c];
+}
 
-// Pack into ring with offset
 void pack(int T[W][H], int row_off) {
     for (int r = 0; r < H; r++) {
         int dst = (row_off + r) % (2 * H);
@@ -99,25 +143,19 @@ void pack(int T[W][H], int row_off) {
 int main() {
     int slice[D][H][W];
     int T[W][H];
-
-    // Stage 0
     transpose(slice[0], T);
     pack(T, row_offset);
-    stream_to_fpga(host_buffer);
-
-    // Pipeline
+    stream_to_device(host_buffer);
     for (int d = 1; d < D; d++) {
         transpose(slice[d], T);
         row_offset = (row_offset+1)%(2*H);
         pack(T, row_offset);
-        stream_to_fpga(host_buffer);
+        stream_to_device(host_buffer);
     }
     return 0;
 }
 \end{lstlisting}
 \end{minipage}
-\caption{Pseudocode for the host transpose--pack pipeline with overlapped FPGA streaming.}
+\caption{Host transpose--pack. Remainder strips with $(H-(K-1))\bmod P\neq 0$ must be zero-padded, not filled from the next slice.}
+\label{listing:host_pack}
 \end{listing}
-
-When $H \bmod P \neq 0$, the final group of a slice is padded with leading rows of the next slice so every transfer still carries $P$ elements.
-Barrel shifters on the FPGA retarget the retained $(K{-}1)$ context under this alignment, sustaining full link utilization across depth without an explicit host--FPGA barrier.
