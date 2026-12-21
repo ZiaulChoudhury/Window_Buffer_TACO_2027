@@ -1,20 +1,220 @@
 \section{Related Work}
-Window generation for sliding-window computations remains a critical bottleneck in FPGA-based image processing and machine learning accelerators. Recent research has focused on improving throughput, memory efficiency, and scalability as external memory bandwidth continues to increase in modern FPGA systems.
+\label{sec:related}
 
-The foundational architecture by Stitt et al.~\cite{stitt2018} represents a seminal contribution to scalable window generation on high-bandwidth FPGA systems. Their design, validated on the Intel Broadwell+Arria 10 platform, achieves throughput scaling up to 330~GB/s through pipeline replication and demonstrates an 8.7$\times$ improvement over prior work. The architecture employs traditional line buffering strategies where multiple complete rows are stored in on-chip memory to form overlapping windows. While this approach successfully leverages high external bandwidth, the BRAM requirements scale linearly with the number of replicated pipelines---each pipeline replication requires \(K-1\) complete row buffers, where \(K\) is the window dimension. This multiplicative scaling factor imposes constraints on designs targeting ultra-high parallelism, as BRAM resources grow more slowly than logic resources across FPGA generations.
+Two-dimensional sliding-window kernels evaluate each output from a \(K \times K\) neighbourhood.
+Consecutive windows overlap in \(K-1\) rows, so the same input elements participate in many windows.
+The architectural question is therefore where that overlap is retained, how many times each element is taken from the L1-adjacent memory interface, and whether window formation is tied to a particular arithmetic datapath.
+This section positions a near-core, stateful, kernel-agnostic 2D window-buffer functional unit against five competing research threads.
+Table~\ref{tab:related_classes} summarises the comparison.
+Throughout the general discussion we use CPU architecture terminology: an L1-adjacent memory interface, the near-core L1 boundary, and a banked-SRAM reuse tier.
+Module names that belong to our Piccolo RV32 prototype, such as \texttt{Near\_Mem}, appear only when that prototype is named.
 
-More recent efforts have explored alternative memory optimization strategies. Kyriakos et al.~\cite{kyriakos2022} developed a streamline FPGA accelerator for real-time image classification utilizing window generators with configurable shift registers. Their window generator architecture uses \(n\) shift registers, each containing one image row, to avoid pixel indexing and achieve improved performance. The design implements a double input buffer scheme and demonstrates full pipelining between input and convolution layers, achieving 270~MHz operation while consuming only 9.37\% of available BRAMs. However, the window generator still requires row-based storage proportional to image width.
+\subsection{Standalone FPGA and Spatial-Accelerator Line and Window Buffers}
+\label{sec:related:fpga}
 
-Kang~\cite{kang2022} introduced AoCStream, an all-on-chip CNN accelerator with stream-based line-buffer architecture that eliminates external memory dependency. The design achieves memory reduction by processing layers in a pipelined fashion with minimal intermediate storage---line buffers store only \(K-1\) rows required for convolution operations. While this approach successfully reduces memory footprint for moderate-sized images, the fundamental architecture still requires row-based buffering whose width scales with image dimensions, limiting applicability to very large frames or extreme parallelism scenarios. 
+Classic stream processing retains \(K-1\) full rows so that a \(K \times K\) window can be assembled as each new element arrives~\cite{bailey2011embedded}.
+Bailey's treatment of row buffering makes the storage requirement explicit: a \(W \times W\) local filter needs \(W-1\) row buffers, commonly realised as circular block-RAM delays addressed by the column index.
+That organisation is the baseline against which later FPGA window generators scale.
 
-Chi et al.~\cite{chi2020} addressed computation reuse for stencil accelerators on FPGAs, presenting provably optimal algorithms for design-space exploration. Their approach reduces LUT and DSP usage by 58.1\% and 54.6\% on average, achieving 2.3$\times$ speedup for compute-intensive kernels. While focused on computation reuse rather than memory optimization, their work highlights the importance of efficient buffering strategies for stencil operations, which share common data access patterns with window generators.
+Stitt et al.\ built a scalable window generator for high-bandwidth FPGA systems and reported replication of sliding-window pipelines beyond 330~GB/s on an Intel Broadwell plus Arria~10 platform~\cite{stitt2018window,stitt2018scalable}.
+Their design stores complete rows in on-chip memory and replicates the pipeline to consume external bandwidth.
+Each replica therefore carries its own wide, shallow row buffers, so the number of BRAM banks grows with the spatial parallelism \(P\).
+Wong, Shi, Wang, and So introduced SWIM, which interleaves stream windowing across FPGA block memories and reports that both memory usage and latency scale with window height~\cite{wong2017swim}.
+Shi, Wong, and So later presented D-SWIM, a dynamically programmable line-buffer organisation that switches image size at run time with sub-100\,ns control reload and reports BRAM savings relative to SWIM~\cite{shi2019}.
+D-SWIM still stores full-width lines, and the number of line buffers remains equal to the stencil height.
 
-Ujjainkar et al.~\cite{ujjainkar2023} developed ImaGen, a compiler framework that formulates line buffer allocation as a constrained optimization problem to minimize on-chip memory while maintaining maximum throughput. Their approach introduces line buffer coalescing techniques that merge multiple lines into single memory blocks, achieving up to 86\% reduction in on-chip memory usage. However, the optimization targets conventional row-major or column-major streaming patterns and does not fundamentally alter the dependency between parallelism factor and buffer memory requirements.
+Subsequent FPGA designs keep the same row-oriented contract while attacking adjacent costs.
+Kyriakos et al.\ implement a classification pipeline whose window generator uses one shift register per image row and a double input buffer~\cite{kyriakos2022}.
+Kang's AoCStream accelerator pipelines CNN layers on chip and stores only the \(K-1\) rows required by each convolution, with line-buffer capacity proportional to image width~\cite{kang2022,kang2023sensors}.
+Chi and Cong optimise \emph{computation} reuse for FPGA stencil accelerators; the buffering underneath remains a conventional line buffer~\cite{chi2020}.
+Ujjainkar, Leng, and Zhu's ImaGen compiler allocates line buffers to minimise on-chip memory at a target throughput and coalesces multiple lines into one memory block when ports allow, reporting up to 86\% reduction in on-chip memory~\cite{ujjainkar2023}.
+Coalescing reduces fragmentation of a row-major or column-major schedule.
+It does not change the parallel axis from horizontal windows to vertical strips, and it does not move the buffer out of an isolated spatial fabric.
 
-Shi et al.~\cite{shi2019} proposed the dynamically-programmable D-SWIM buffer architecture to enable seamless image size switching without FPGA reconfiguration. D-SWIM reorganizes on-chip memory control to support arbitrary image sizes with sub-100ns switching delay, achieving up to 56\% BRAM savings compared to prior SWIM architectures while maintaining 4.5~Giga Pixel/s throughput. The architecture demonstrates impressive flexibility through runtime programmability, but the underlying line buffer structure still maintains full-width row storage proportional to image dimensions.
+Holistic FPGA frameworks inherit the same storage geometry.
+Tian et al.\ present SASA, which balances on-chip buffering against HBM bandwidth for stencil accelerators while retaining row and reuse buffers~\cite{tian2023}.
+Mayer, Brandner, and Philippsen apply polyhedral tiling to FPGA stencils and synthesise stencil-specific cache buffers filled by wide bursts~\cite{mayer2024}.
+Our earlier TACO paper, FlowPix, maps image-processing pipelines onto an FPGA overlay whose window abstraction is likewise row-oriented~\cite{flowpix2023}.
 
-Recent work has also investigated holistic optimization frameworks for FPGA accelerators. Tian et al.~\cite{tian2023} presented SASA, a scalable stencil acceleration framework optimizing hybrid spatial and temporal parallelism on HBM-based FPGAs. Their framework addresses the challenge of balancing on-chip buffering with external memory bandwidth, though it maintains conventional row-buffer architectures. Similarly, Mayer et al.~\cite{mayer2024} employed polyhedral methods to optimize stencil operations on FPGAs using loop tiling and buffer management, demonstrating improved locality but not addressing the fundamental parallelism-memory scaling issue.
+\paragraph{Where our work outshines this class.}
+Classic row-major and replicated-bank line buffers scale SRAM or BRAM bank counts linearly with spatial parallelism \(P\), and they assume a static FPGA streaming overlay.
+Our hybrid column--row generator holds the persistent overlap array at word width \((K-1)d\) and depth \(I_c\), so the storage-block count of that array stays near-constant as \(P\) scales.
+The same unit embeds directly into a general-purpose CPU memory hierarchy at the near-core L1 boundary, rather than occupying an isolated spatial fabric whose only consumer is a fixed streaming datapath.
 
-FlowPix~\cite{flowpix2023} introduced a domain-specific compiler for FPGA overlays targeting image processing pipelines. While FlowPix focused on compilation strategies and overlay architectures, it laid the groundwork for exploring memory-efficient window generation techniques that decouple resource usage from parallelism.
+\subsection{CPU ISA Stream Extensions and Decoupled Access--Execute}
+\label{sec:related:isa}
 
-In contrast to these approaches, the present work introduces a \textbf{hybrid column-row traversal strategy} that fundamentally decouples BRAM usage from the parallelism factor. Unlike conventional designs where each replicated pipeline requires proportionally more buffer memory, the proposed architecture maintains \textbf{near-constant BRAM usage} regardless of parallelism. This architectural innovation enables ultra-high parallelism (512 windows per cycle) while consuming dramatically fewer BRAMs than prior scalable window generators. The design sacrifices modest amounts of LUT and register resources, which are abundant and scale favorably in modern FPGAs, to achieve this memory independence. Furthermore, the architecture supports runtime configurability for varying window and image sizes without reconfiguration overhead, similar to D-SWIM. 
+A second thread reduces the instruction cost of feeding a core.
+Smith's decoupled access/execute architecture splits operand fetch from execution and communicates through queues~\cite{smith1982dae}.
+Schuiki, Zaruba, Hoefler, and Benini later specialised that idea as Stream Semantic Registers, a lightweight RISC-V extension that maps affine address streams onto architectural registers and removes explicit loads and stores from dense loop bodies~\cite{schuiki2021ssr}.
+Zaruba, Schuiki, Hoefler, and Benini integrated the same streamer into Snitch, pairing a tiny control core with a floating-point unit and a floating-point repetition instruction~\cite{zaruba2021snitch}.
+Scheffler, Zaruba, Schuiki, Hoefler, and Benini extended the streamer to sparse indirection, intersection, and union~\cite{scheffler2023sssr}.
+Scheffler, Colagrande, and Benini then applied indirect stream registers to stencil codes in SARIS, reporting higher FPU utilisation on RISC-V compute clusters by mapping gather-like stencil addresses onto register-mapped streams~\cite{scheffler2024saris}.
+Khadem et al.\ take a complementary route with DX100, a programmable data-access accelerator that reorders and coalesces bulk indirect accesses~\cite{khadem2025dx100}.
+Spatz, although primarily a compact RVV unit, is evaluated in the same shared-L1 cluster setting and is therefore part of this stream-oriented RISC-V lineage as well~\cite{cavalcante2022spatz}.
+
+These designs are highly effective for linear and strided 1D streams.
+An affine address generator can walk a row, a column, or a constant stride without paying a load instruction on every operand.
+A 2D neighbourhood is a different object.
+The \(K\) rows that participate in a \(K \times K\) window are \(K\) separate affine streams, and the overlapping rows of successive output rows are the same addresses visited again.
+The streamer remains stateless across those rows: it regenerates addresses, but it does not retain the \(K-1\) rows of vertical overlap as architectural state.
+
+\paragraph{Where our work outshines this class.}
+1D affine ISA streamers eliminate loop and address-generation overhead for linear and strided streams.
+They are stateless across 2D rows, so overlapping neighbourhood elements are still re-read up to \(K^{2}\) times from L1 or SRAM, and they do not materialise \(K \times K\) windows in hardware.
+Our functional unit maintains stateful 2D overlap across strips.
+Each strip is taken once from the L1-adjacent memory interface, the \(K-1\) rows of vertical context remain in the banked-SRAM reuse tier, and the core receives assembled windows rather than a stream of scalar addresses.
+
+\subsection{SIMD and Vector Software Line-Buffering}
+\label{sec:related:simd}
+
+Vector ISAs give software a wide register file in which to stage rows.
+The RISC-V ``V'' extension version~1.0 defines that programming model~\cite{riscvv2021}.
+Open implementations include Vicuna, a timing-predictable embedded vector coprocessor~\cite{platzer2021vicuna}; Ara, a scalable vector processor with multi-precision floating-point support~\cite{cavalcante2020ara}; Saturn, a parameterized RVV~1.0 vector unit~\cite{zhao2024saturn}; and Spatz, a compact integer vector unit for shared-L1 clusters~\cite{cavalcante2022spatz}.
+On ARM and x86, the same software pattern is written against NEON, the Scalable Vector Extension, and AVX-512~\cite{arm2013neon,stephens2017sve,intel2024sdm,georganas2018anatomy}.
+A typical sliding-window kernel keeps \(K\) live rows in the vector register file, issues a vector load for the newest row, and uses slide or gather permutes to align the \(K\) horizontal phases of each window.
+
+That schedule is portable, and it can reach high arithmetic throughput when the vector pipeline is wide.
+It also spends scarce vector registers on reuse that is not arithmetic state.
+As \(K\) grows from 3 to 5 or 7, the \(K\) live rows occupy a growing fraction of the register file and eventually spill.
+Each output step still pays for \texttt{vslideup}, \texttt{vslidedown}, or \texttt{vrgather} to rebuild the horizontal neighbourhood.
+Tile boundaries reintroduce halo traffic from L1, because the vector register file holds only the current tile's rows.
+The approach further presupposes a wide vector pipeline; a compact in-order scalar core has no such register file to spare.
+
+SLIDEX attacks part of this cost inside the vector unit.
+Taranco, Arnau, and Gonz\'alez expose vector registers as groups of overlapping windows and add a sliding-window execution model to a SIMD pipeline~\cite{taranco2023slidex,taranco2024slidex}.
+The extension reduces some permutation and register-file traffic, and it remains a vector-pipeline feature: window formation still lives in the SIMD datapath, and a core without that pipeline cannot use it.
+
+\paragraph{Where our work outshines this class.}
+Software line-buffering in vector register files consumes scarce vector registers for \(K\) live rows, pays per-step slide or gather permutation overhead, still re-reads tile halo regions from L1, and presupposes a wide vector pipeline.
+Our functional unit is complementary to both scalar and vector cores.
+It offloads 2D overlap retention and window assembly into compact banked SRAM beside L1, frees the vector register file for weights and accumulators, and brings 2D reuse even to compact in-order scalar cores.
+On the Piccolo RV32 prototype, that reuse tier attaches at the \texttt{Near\_Mem}/L1 boundary and delivers assembled windows without requiring a vector unit.
+
+\subsection{Tightly Coupled RISC-V Coprocessors and Systolic MAC Accelerators}
+\label{sec:related:mac}
+
+A fourth thread attaches a specialised datapath to a RISC-V core.
+Gemmini, by Genc et al., generates a systolic array with a multi-bank scratchpad and a DMA engine, and it evaluates that generator through a full software stack~\cite{genc2021gemmini}.
+ProCon-V couples a systolic convolution engine to a RISC-V pipeline through custom instructions and a hardware \texttt{im2col} transform~\cite{kamaleldin2026proconv}.
+POSIT-FMA-CNN adds custom RISC-V instructions that fuse posit multiply--accumulate, activation, and pooling for CNN inference on an edge core~\cite{kumari2026posit}.
+The attachment itself is standardised by interfaces such as the Rocket Custom Coprocessor interface and the Core-V eXtension Interface~\cite{asanovic2016rocket,openhw2024cvxif}.
+Those interfaces make it straightforward to hang a domain accelerator beside a core.
+They do not, by themselves, decide whether the accelerator forms windows or merely consumes them.
+
+Systolic and MAC-fused designs achieve high utilisation when the kernel is a dense multiply--accumulate over a regular tensor.
+Reuse is then organised around the MAC array: weights, activations, and partial sums occupy large scratchpads, often hundreds of kilobytes, and the dataflow is chosen to keep the array busy.
+A Sobel filter, a median filter, a morphological operator, a Census transform, or a general stencil does not map onto that datapath.
+The core then falls back to scalar or vector software, and the scratchpad investment does not help window formation for those kernels.
+
+\paragraph{Where our work outshines this class.}
+Systolic arrays and MAC-fused coprocessors couple data reuse tightly to fixed multiply--accumulate datapaths and large scratchpads, and they fall back to scalar CPU execution on non-MAC 2D kernels.
+Our functional unit decouples 2D window formation from compute.
+It stays core-sized at the L1-adjacent boundary, retains only the \((K-1) \times I_c\) overlap required by the sliding window, and remains strictly kernel-agnostic: the same assembled \(K \times K\) neighbourhood can feed a convolution, a rank filter, a morphology operator, or a stencil without changing the reuse tier.
+
+\subsection{Cache-Locality Transformations, Software Tiling, and On-Chip Reuse Buffers}
+\label{sec:related:cache}
+
+The software response to overlapping windows is to reshape the access stream so that the cache hierarchy sees reuse.
+Chellapilla, Puri, and Simard unroll convolution into a matrix product by duplicating each input element once per filter tap; the resulting \texttt{im2col} expansion multiplies the working set by roughly \(K^{2}\)~\cite{chellapilla2006im2col}.
+Korostelev, de Carvalho, Moreira, and Amaral's YaConv reduces that cache footprint by packing each image element once and scattering GEMM microkernel results to the output~\cite{korostelev2023yaconv}.
+Ferrari et al.\ pursue direct convolution with cache-hierarchy tiling and reduced packing, avoiding a full \texttt{im2col} expansion while still executing the neighbourhood walk in software~\cite{ferrari2023sconv}.
+Kamil, Husbands, Oliker, Shalf, and Yelick showed that stencil performance on contemporary CPUs is governed as much by streaming misses and prefetch as by raw cache capacity~\cite{kamil2005stencil}.
+Datta et al.\ later modelled cache-aware and cache-oblivious stencil optimisations across several microprocessors~\cite{datta2009stencil}.
+These transformations improve DRAM traffic and last-level-cache behaviour.
+They still leave the L1 D-cache serving redundant loads of overlapping neighbourhood elements, and they still execute the address arithmetic that locates the \(K^{2}\) elements of every window.
+
+Hardware reuse buffers sit beside this software literature.
+Casper places specialised stencil units next to the last-level cache and computes stencils at LLC bandwidth~\cite{denzler2023casper}.
+Pellauer et al.\ introduce buffets, a composable storage idiom for explicit decoupled data orchestration, with fill, read, update, and shrink operations over staged tiles~\cite{pellauer2019buffets}.
+Buffets manage explicit tiles and synchronisation.
+They do not natively assemble \(K \times K\) windows, and a buffet-backed datapath still needs a separate window former if the consumer expects a dense neighbourhood each cycle.
+Casper, likewise, accelerates a class of stencil arithmetic at the LLC; it is not a kernel-agnostic window-buffer functional unit at the L1 boundary.
+
+\paragraph{Where our work outshines this class.}
+Software tiling and \texttt{im2col} trade DRAM traffic for memory expansion or complex scalar indexing, and they still execute redundant L1 D-cache loads per output pixel.
+Generic scratchpad and buffet idioms manage explicit decoupled tiles without native hardware 2D window assembly.
+Our functional unit avoids \texttt{im2col} memory blowup and eliminates redundant L1 re-reads by assembling \(K \times K\) windows natively at the L1 boundary.
+The producer writes each strip once; the reuse tier retains the vertical overlap; the consumer reads complete windows.
+
+\subsection{Summary Comparison}
+\label{sec:related:summary}
+
+Table~\ref{tab:related_classes} contrasts the six architectural classes along placement, stateful 2D overlap, memory intake, kernel independence, storage scaling with \(P\), and the advantage of the L1-adjacent window-buffer functional unit.
+The five competing classes each solve one part of the sliding-window problem.
+FPGA line buffers retain overlap, but they live in a spatial fabric and replicate storage with \(P\).
+ISA streamers remove address overhead, but they remain stateless across rows.
+Vector software can stage rows, but it spends the vector register file and still re-reads halos.
+MAC coprocessors reuse data inside a fixed datapath.
+Software tiling and generic reuse buffers improve locality without assembling windows in hardware.
+The design in this paper keeps stateful 2D overlap in a banked-SRAM reuse tier at the near-core L1 boundary, takes each strip once, scales persistent storage independently of \(P\), and leaves the arithmetic kernel to the core or to a separate compute unit.
+
+\begin{table*}[t]
+\centering
+\caption{Qualitative comparison of six architectural classes for 2D sliding-window formation.
+\(P\) is the number of windows delivered per cycle and \(K\) is the window dimension.
+L1/Mem intake is the steady-state number of times a typical interior element is taken from the L1-adjacent memory interface or from local SRAM.}
+\label{tab:related_classes}
+\setlength{\tabcolsep}{2.2pt}
+\renewcommand{\arraystretch}{1.15}
+\footnotesize
+\begin{tabular}{@{}p{2.15cm}p{1.75cm}p{1.85cm}p{1.65cm}p{1.45cm}p{1.70cm}p{2.35cm}@{}}
+\toprule
+\textbf{Class} &
+\textbf{Placement} &
+\textbf{Stateful 2D Overlap} &
+\textbf{L1/Mem Intake per Pixel} &
+\textbf{Kernel-Agnostic Compute} &
+\textbf{Storage Scaling vs.\ \(P\)} &
+\textbf{Key Advantage of This Work} \\
+\midrule
+Classic FPGA line buffers
+& Spatial FPGA fabric
+& Yes: \(K{-}1\) full rows
+& About \(1\times\) with line buffers
+& Often fused to datapath
+& Linear in \(P\)
+& Near-constant banks at the CPU L1 boundary \\
+\addlinespace
+1D ISA streamers (Snitch + SSR)
+& Core streamer at L1
+& No; stateless across rows
+& Up to \(K^{2}\) re-reads
+& Yes
+& Independent of 2D \(K\)
+& Stateful overlap and \(1\times\) strip intake \\
+\addlinespace
+SIMD / RVV software line buffers
+& Vector register file
+& Software \(K\) live rows
+& Halo re-reads from L1
+& Yes
+& VRF pressure grows with \(K\)
+& Overlap in banked SRAM, including scalar cores \\
+\addlinespace
+Systolic / MAC coprocessors (Gemmini)
+& Array plus large scratchpad
+& MAC-local reuse only
+& Scratchpad or DMA traffic
+& No; MAC-centric
+& Weakly tied to \(P\)
+& Kernel-agnostic windows; core-sized storage \\
+\addlinespace
+Software tiling and reuse buffers
+& Cache, DRAM, or scratchpad
+& Software tiles or staging
+& Redundant L1 loads remain
+& Yes
+& Grows with tile shape
+& Native \(K \times K\) windows; no \texttt{im2col} \\
+\addlinespace
+\textbf{This work}: L1-adjacent window FU
+& Near-core L1; banked SRAM
+& Yes: \(K{-}1\) per column
+& \(1\times\) strip intake
+& Yes
+& Near-constant in \(P\)
+& Stateful reuse, \(1\times\) intake, any kernel \\
+\bottomrule
+\end{tabular}
+\end{table*}
