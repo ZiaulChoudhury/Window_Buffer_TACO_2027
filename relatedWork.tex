@@ -104,7 +104,7 @@ They do not, by themselves, decide whether the accelerator forms windows or mere
 
 Systolic and MAC-fused designs achieve high utilisation when the kernel is a dense multiply--accumulate over a regular tensor.
 Reuse is then organised around the MAC array: weights, activations, and partial sums occupy large scratchpads, often hundreds of kilobytes, and the dataflow is chosen to keep the array busy.
-A Sobel filter, a median filter, a morphological operator, a Census transform, or a general stencil does not map onto that datapath.
+Non-linear, comparison-based, and data-dependent 2D kernels---such as a median filter, a grayscale morphological operator, a Census transform, a bilateral filter, Canny non-maximum suppression, or a local window histogram---do not map onto that datapath.
 The core then falls back to scalar or vector software, and the scratchpad investment does not help window formation for those kernels.
 
 \paragraph{Where our work outshines this class.}
