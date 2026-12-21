@@ -1,5 +1,7 @@
 # ACM TACO Reviewer-Defense Notes (`Window_Buffer_TACO_2027`)
 
+> **Standing Rule:** Whenever Ziaul and the assistant role-play between an ACM TACO reviewer and an author (in either role), all resulting Q&As, critiques, defenses, and edits always go into this file (`notes/taco_reviewer_defense_notes.md`), committed directly to `main` with no PR.
+
 Living Q&A log of anticipated ACM TACO reviewer questions, vetted technical defenses, and target paper sections. New entries are appended here as questions arise so they can be folded directly into `introduction.tex`, `relatedWork.tex`, `experiments.tex`, and `Discussion/Limitations`.
 
 ---
