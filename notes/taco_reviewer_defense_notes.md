@@ -64,3 +64,15 @@ Living Q&A log of anticipated ACM TACO reviewer questions, vetted technical defe
   - `C_sw` = 8,336 / 8,508 · `C1` = 1,324 / 1,344 · `C2_dstart` = **407 / 356** (20.5× / 23.9× faster than `C_sw`, 3.25× / 3.78× faster than `C1`).
   - `C2_dstart_drain` (+196 scalar `win.stat(9)` pops) = **5,188 / 5,138** (~4,781 cycles = 92% in scalar drain).
 - **Paper-ready defense:** Acknowledge this openly and separate the **RV32 32-bit GPR width ceiling** from the **Window-Buffer FU architecture** (`mkMerge` produces 8 windows/cycle = 576 active bits/cycle; `rl_flush_pend` serializes 8-to-1 only because stock RV32 Piccolo has 32-bit scalar `rd`). Pair scalar RV32 `3× win.get` numbers with a wide/streaming output consumer sensitivity study (`EXP-6` / `A-7`) showing the bottleneck disappears once the consumer port matches the window width.
+
+---
+
+## Q7: Does vertical-strip (hybrid column-row) feeding complicate the host streaming flow compared to row-major streaming?
+- **Date:** 2026-12-22
+- **Target sections:** Architecture (Ingress / System Contract), Evaluation, Discussion
+- **Reviewer critique:** Standard images and tensors reside in row-major order in DRAM. Feeding a \(P\)-tall vertical strip moving horizontally requires touching \(P\) distinct rows per beat, which naively causes \(P\) strided memory accesses and complicates host streaming.
+- **Paper-ready defense:**
+  1. **Strip-blocked layout is standard:** Modern vision and tensor runtimes (TVM, Halide, YaConv, NCHWc) already pack tensors into blocked layouts. Storing strips contiguously as `[band][col][p]` makes FU intake unit-stride sequential 64-bit loads (`win.start`) with zero gather overhead.
+  2. **Tiny local corner-turn for strictly row-major input:** If data must arrive strictly row-major, converting \(P\) rows into vertical strips is a local \(P \times P\) transpose—for \(P = 8\) (8-bit pixels), an ingress corner-turn buffer is only **64 bytes** of registers, or a one-time \(O(HW)\) DMA/software pack amortized across multi-stage pipelines.
+  3. **Favorable architectural trade-off:** Trading a trivial \(O(P^2)\) local transpose (or strip-blocked layout) to reduce the \((K-1) \times I_c\) overlap SRAM bank count from \(O(P)\) to near-constant \(O(1)\) is a net hardware win.
+  4. **Honest Evaluation contract:** Report both **strip-blocked input** (zero pack cost) and **cold row-major input** (including explicit software strip-packing overhead) so layout conversion is never hidden.
