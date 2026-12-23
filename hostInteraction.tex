@@ -23,10 +23,7 @@ We write \(C_{\text{prep}}\) for the processor cycles needed to pack one frame.
 The host issues a non-blocking \texttt{win.start}.
 This instruction launches the input stream and returns, so the processor is free while the window buffer works.
 The packed input is sent to the window buffer from the data cache through a two-deep buffer of 64-bit beats.
-The window buffer then forms each \(K \times K\) window and applies a convolution with a unit-weight kernel.
-A unit-weight kernel simply adds all the values in the window.
-We use this kernel so that each window's result can be compared with the software result to check correctness.
-We write \(C_{\text{dstart}}\) for the cycles from the start until the window buffer finishes, that is, until it freezes.
+We write \(C_{\text{dstart}}\) for the cycles from the start until the window buffer has generated all the windows.
 Packing and the output drain lie outside \(C_{\text{dstart}}\).
 
 \subsection{Draining the Results}
@@ -145,3 +142,32 @@ The host packs the next frame while the current frame's window-buffer work, incl
 The drain shown in the figure is that \(C_{\text{drain}}/P\) estimate.}
 \label{fig:host_timeline}
 \end{figure}
+
+\subsection{Four-Frame Ping-Pong Experiment}
+\label{subsec:host_experiment}
+
+We evaluate the overlapped schedule on four frames.
+The data cache is cold at the start of the run.
+We set \(N = 4\), \(K = 3\), and \(P = 8\), and we use the image sizes \(16 \times 16\) and \(128 \times 128\).
+The window buffer forms each \(K \times K\) window and applies a convolution with a unit-weight kernel.
+A unit-weight kernel simply adds all the values in the window.
+We use this kernel so that each window's result can be compared with the software result to check correctness.
+Here \(C_{\text{sw}}\) is the software baseline for one frame, and \(S_4 = 4 \times C_{\text{sw}} / T_4\).
+The reported \(T_4\) uses the drain estimate \(C_{\text{drain}}/P\), so the table follows the formulation above.
+Table~\ref{tab:host_pingpong} reports \(T_4\), \(C_{\text{sw}}\), and \(S_4\).
+
+\begin{table}[ht]
+\centering
+\caption{Four-frame ping-pong results for a cold data cache, with \(N = 4\), \(K = 3\), and \(P = 8\).
+\(T_4\) uses the drain estimate \(C_{\text{drain}}/P\).
+\(C_{\text{sw}}\) is the software baseline for one frame, and \(S_4 = 4 \times C_{\text{sw}} / T_4\).}
+\label{tab:host_pingpong}
+\begin{tabular}{lccc}
+\toprule
+\textbf{Image size} & \(\boldsymbol{T_4}\) \textbf{(cycles)} & \(\boldsymbol{C_{\text{sw}}}\) \textbf{(cycles)} & \(\boldsymbol{S_4}\) \\
+\midrule
+\(16 \times 16\) & 5{,}650.5 & 8{,}336 & 5.90\(\times\) \\
+\(128 \times 128\) & 420{,}200 & 644{,}241 & 6.13\(\times\) \\
+\bottomrule
+\end{tabular}
+\end{table}
