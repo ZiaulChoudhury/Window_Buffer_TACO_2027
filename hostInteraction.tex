@@ -83,12 +83,13 @@ The speedup \(S_N\) compares \(N\) software frames with the overlapped window-bu
 
 Figure~\ref{fig:host_timeline} walks through \(N = 4\) as an example.
 The host packs frame~1 into \(B_0\) and starts the window buffer on \(B_0\).
-While the window buffer streams frame~1 from \(B_0\), the host packs frame~2 into \(B_1\).
-After frame~1 finishes and its results are drained, the host issues \texttt{win.cfg} and starts the window buffer on \(B_1\).
-While the window buffer streams frame~2 from \(B_1\), the host packs frame~3 into \(B_0\).
-After frame~2 is drained, the host reconfigures the window buffer and starts it on \(B_0\).
-While the window buffer streams frame~3 from \(B_0\), the host packs frame~4 into \(B_1\).
-After frame~3 is drained, the host starts the window buffer on \(B_1\) for frame~4 and then drains frame~4.
+While the window-buffer work \(F_1\) proceeds on \(B_0\), including the drain of frame~1, the host packs frame~2 into \(B_1\).
+After \(F_1\) completes, the host issues \texttt{win.cfg} and starts the window buffer on \(B_1\).
+While \(F_2\) proceeds on \(B_1\), including the drain of frame~2, the host packs frame~3 into \(B_0\).
+After \(F_2\) completes, the host reconfigures the window buffer and starts it on \(B_0\).
+While \(F_3\) proceeds on \(B_0\), including the drain of frame~3, the host packs frame~4 into \(B_1\).
+After \(F_3\) completes, the host starts the window buffer on \(B_1\) for frame~4.
+Frame~4 then completes as \(F_4\), and no later frame is packed.
 The four frames therefore use \(B_0\), \(B_1\), \(B_0\), and \(B_1\).
 The corresponding cost is
 \begin{equation}
@@ -100,35 +101,47 @@ T_4 = C_{\text{prep},1} + \max(F_1, C_{\text{prep},2}) + \max(F_2, C_{\text{prep
 \centering
 \resizebox{\linewidth}{!}{%
 \begin{tikzpicture}[
-    x=0.92cm, y=0.78cm,
-    every node/.style={font=\scriptsize, align=center, inner sep=1.5pt},
-    host/.style={draw, fill=blue!12, minimum height=0.52cm, anchor=west},
-    wb/.style={draw, fill=orange!18, minimum height=0.52cm, anchor=west},
-    drain/.style={draw, fill=green!14, minimum height=0.52cm, anchor=west}
+    x=1cm, y=1cm,
+    every node/.style={font=\scriptsize, align=center, inner sep=1.2pt},
+    host/.style={draw, fill=blue!12, minimum height=0.58cm, anchor=west},
+    proc/.style={draw, fill=orange!18, minimum height=0.58cm, anchor=west},
+    drain/.style={draw, fill=green!14, minimum height=0.58cm, anchor=west}
   ]
-  \node[anchor=east] at (-0.15, 1.15) {Host};
-  \node[anchor=east] at (-0.15, 0.15) {Window buffer};
+  \node[anchor=east] at (-0.12, 1.55) {Host};
+  \node[anchor=east] at (-0.12, 0.55) {Window buffer};
 
-  \node[host, minimum width=1.55cm] at (0, 1.15) {pack 1\\[-1pt]\(B_0\)};
-  \node[host, minimum width=1.70cm] at (1.70, 1.15) {pack 2\\[-1pt]\(B_1\)};
-  \node[drain, minimum width=1.15cm] at (3.55, 1.15) {drain 1};
-  \node[host, minimum width=1.70cm] at (4.85, 1.15) {pack 3\\[-1pt]\(B_0\)};
-  \node[drain, minimum width=1.15cm] at (6.70, 1.15) {drain 2};
-  \node[host, minimum width=1.70cm] at (8.00, 1.15) {pack 4\\[-1pt]\(B_1\)};
-  \node[drain, minimum width=1.15cm] at (9.85, 1.15) {drain 3};
-  \node[drain, minimum width=1.15cm] at (12.55, 1.15) {drain 4};
+  % pack 1 precedes F_1; later packs overlap the matching F_n
+  \node[host, minimum width=1.55cm] at (0.00, 1.55) {pack 1\\[-1pt]\(B_0\)};
+  \node[host, minimum width=2.55cm] at (1.70, 1.55) {pack 2\\[-1pt]\(B_1\)};
+  \node[host, minimum width=2.55cm] at (4.55, 1.55) {pack 3\\[-1pt]\(B_0\)};
+  \node[host, minimum width=2.55cm] at (7.40, 1.55) {pack 4\\[-1pt]\(B_1\)};
 
-  \node[wb, minimum width=1.70cm] at (1.70, 0.15) {frame 1\\[-1pt]\(B_0\)};
-  \node[wb, minimum width=1.70cm] at (4.85, 0.15) {frame 2\\[-1pt]\(B_1\)};
-  \node[wb, minimum width=1.70cm] at (8.00, 0.15) {frame 3\\[-1pt]\(B_0\)};
-  \node[wb, minimum width=1.40cm] at (11.15, 0.15) {frame 4\\[-1pt]\(B_1\)};
+  % each F_n is processing followed by the drain/P estimate
+  \node[proc, minimum width=1.55cm] at (1.70, 0.55) {\(C_{\text{dstart},1}\)\\[-1pt]\(B_0\)};
+  \node[drain, minimum width=1.15cm] at (3.25, 0.55) {drain 1};
+  \node[proc, minimum width=1.55cm] at (4.55, 0.55) {\(C_{\text{dstart},2}\)\\[-1pt]\(B_1\)};
+  \node[drain, minimum width=1.15cm] at (6.10, 0.55) {drain 2};
+  \node[proc, minimum width=1.55cm] at (7.40, 0.55) {\(C_{\text{dstart},3}\)\\[-1pt]\(B_0\)};
+  \node[drain, minimum width=1.15cm] at (8.95, 0.55) {drain 3};
+  \node[proc, minimum width=1.55cm] at (10.25, 0.55) {\(C_{\text{dstart},4}\)\\[-1pt]\(B_1\)};
+  \node[drain, minimum width=1.15cm] at (11.80, 0.55) {drain 4};
 
-  \draw[->] (0,-0.55) -- (13.85,-0.55);
-  \node[anchor=west] at (13.90,-0.55) {time};
+  \draw[decorate, decoration={brace, amplitude=3.5pt, mirror}]
+    (1.70, 0.18) -- (4.40, 0.18) node[midway, below=4pt] {\(F_1\)};
+  \draw[decorate, decoration={brace, amplitude=3.5pt, mirror}]
+    (4.55, 0.18) -- (7.25, 0.18) node[midway, below=4pt] {\(F_2\)};
+  \draw[decorate, decoration={brace, amplitude=3.5pt, mirror}]
+    (7.40, 0.18) -- (10.10, 0.18) node[midway, below=4pt] {\(F_3\)};
+  \draw[decorate, decoration={brace, amplitude=3.5pt, mirror}]
+    (10.25, 0.18) -- (12.95, 0.18) node[midway, below=4pt] {\(F_4\)};
+
+  \draw[->] (0.00,-0.55) -- (13.15,-0.55);
+  \node[anchor=west] at (13.20,-0.55) {time};
 \end{tikzpicture}%
 }
 \caption{Overlapped execution of four frames on the ping-pong buffers \(B_0\) and \(B_1\).
-The host packs the next frame while the window buffer streams the current frame from the other buffer.
-After each frame finishes, the host drains that frame and reconfigures the window buffer before the next start.}
+Each interval \(F_n\) is the window-buffer processing \(C_{\text{dstart},n}\) followed by the drain estimate \(C_{\text{drain},n}/P\).
+The host packs the next frame while the current frame's window-buffer work, including its drain, proceeds.
+The drain shown in the figure is that \(C_{\text{drain}}/P\) estimate.}
 \label{fig:host_timeline}
 \end{figure}
