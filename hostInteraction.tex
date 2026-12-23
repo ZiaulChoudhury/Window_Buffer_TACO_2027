@@ -43,7 +43,7 @@ F_n = C_{\text{dstart},n} + C_{\text{drain},n}/P.
 \end{equation}
 Here \(F_n\) is the cost of running the window buffer on frame \(n\) and collecting its results under the whole-beat drain estimate.
 The parameter \(P\) is the number of windows the window buffer produces per cycle.
-In our experiments we set \(P = 8\).
+The baseline experiment uses \(P = 8\), and the same schedule is repeated at \(P = 4\) and \(P = 16\).
 
 \subsection{Ping-Pong Buffers}
 \label{subsec:host_pingpong}
@@ -148,7 +148,8 @@ The drain shown in the figure is that \(C_{\text{drain}}/P\) estimate.}
 
 We evaluate the overlapped schedule on four frames.
 The data cache is cold at the start of the run.
-We set \(N = 4\), \(K = 3\), and \(P = 8\), and we use the image sizes \(16 \times 16\) and \(128 \times 128\).
+We set \(N = 4\) and \(K = 3\), and we use the image sizes \(16 \times 16\) and \(128 \times 128\).
+The baseline parallelism is \(P = 8\).
 The window buffer forms each \(K \times K\) window and applies a convolution with a unit-weight kernel.
 A unit-weight kernel simply adds all the values in the window.
 We use this kernel so that each window's result can be compared with the software result to check correctness.
@@ -171,3 +172,39 @@ Table~\ref{tab:host_pingpong} reports \(T_4\), \(C_{\text{sw}}\), and \(S_4\).
 \bottomrule
 \end{tabular}
 \end{table}
+
+We then repeat the same cold four-frame schedule at \(P = 4\) and \(P = 16\).
+Table~\ref{tab:host_psweep} reports \(T_4\), \(C_{\text{sw}}\), and \(S_4\) at these three values of \(P\).
+Each \(T_4\) uses the drain estimate \(C_{\text{drain}}/P\) of that run.
+
+\begin{table}[ht]
+\centering
+\caption{Four-frame speedup across \(P = 4\), \(P = 8\), and \(P = 16\), for a cold data cache, with \(N = 4\) and \(K = 3\).
+\(T_4\) uses the drain estimate \(C_{\text{drain}}/P\).
+\(S_4 = 4 \times C_{\text{sw}} / T_4\).}
+\label{tab:host_psweep}
+\begin{tabular}{llccc}
+\toprule
+\textbf{Image size} & \(\boldsymbol{P}\) & \(\boldsymbol{T_4}\) \textbf{(cycles)} & \(\boldsymbol{C_{\text{sw}}}\) \textbf{(cycles)} & \(\boldsymbol{S_4}\) \\
+\midrule
+\(16 \times 16\) & 4 & 9{,}066.25 & 8{,}456 & 3.73\(\times\) \\
+\(16 \times 16\) & 8 & 5{,}650.5 & 8{,}336 & 5.90\(\times\) \\
+\(16 \times 16\) & 16 & 5{,}115.75 & 8{,}360 & 6.54\(\times\) \\
+\midrule
+\(128 \times 128\) & 4 & 707{,}936 & 654{,}292 & 3.70\(\times\) \\
+\(128 \times 128\) & 8 & 420{,}200 & 644{,}241 & 6.13\(\times\) \\
+\(128 \times 128\) & 16 & 378{,}759 & 640{,}089 & 6.76\(\times\) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+From \(P = 4\) to \(P = 8\), \(S_4\) rises from \(3.73\times\) to \(5.90\times\) at \(16 \times 16\), and from \(3.70\times\) to \(6.13\times\) at \(128 \times 128\).
+From \(P = 8\) to \(P = 16\), \(S_4\) rises only to \(6.54\times\) and \(6.76\times\).
+The speedup therefore flattens as \(P\) grows.
+At \(P = 4\), every overlapped pair is limited by the window-buffer work \(F_n\).
+At \(P = 16\), every overlapped pair is limited by the packing of the next frame.
+\(C_{\text{dstart}}\) at \(P = 16\) is close to its value at \(P = 8\), because both configurations stream the same number of 64-bit beats: when a band is taller than one beat, the remaining pixels of the same column occupy the following beats, so a strip at \(P = 16\) occupies two beats.
+The drain estimate \(C_{\text{drain}}/P\) still falls as \(P\) grows, but once packing is the longer interval, a shorter drain does not shorten \(T_4\) by the same amount.
+The \(P = 4\) runs passed the five verification checks.
+At \(P = 16\), the counter check was not counted as a pass, because the put counter records joined strips and is half the number of data-cache beats.
+The golden sums and the 32-sequence stress test nevertheless passed at \(P = 16\).
