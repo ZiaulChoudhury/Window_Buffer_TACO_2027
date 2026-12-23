@@ -1,0 +1,173 @@
+\section{Host Interaction with the Window Buffer}
+\label{sec:host_interaction}
+
+This section describes how the host processor uses the window buffer.
+The design of the window buffer, and its placement in the CPU datapath, are covered in the preceding architecture section.
+For each frame the host packs the image, starts the window buffer, waits for the window buffer to finish, and drains the results.
+The subsections below define those steps, the ping-pong buffers that overlap packing with window-buffer work, and the cost of that overlap across \(N\) frames.
+
+\subsection{Packing}
+\label{subsec:host_packing}
+
+The raw image is stored row by row.
+The window buffer reads its input as vertical strips, and those strips are grouped into bands of \(P\) rows.
+Packing gathers the pixels down one column of a band and places them side by side in 64-bit beats.
+The host writes the beats in the order the window buffer will stream them: band by band, then column by column, then beat by beat within a column.
+For 8-bit pixels, one 64-bit beat holds up to eight consecutive pixels of that column.
+When a band is taller than one beat, the remaining pixels of the same column occupy the following beats.
+We write \(C_{\text{prep}}\) for the processor cycles needed to pack one frame.
+
+\subsection{Starting the Window Buffer}
+\label{subsec:host_start}
+
+The host issues a non-blocking \texttt{win.start}.
+This instruction launches the input stream and returns, so the processor is free while the window buffer works.
+The packed input is sent to the window buffer from the data cache through a two-deep buffer of 64-bit beats.
+We write \(C_{\text{dstart}}\) for the cycles from the start until the window buffer has generated all the windows.
+Packing and the output drain lie outside \(C_{\text{dstart}}\).
+
+\subsection{Draining the Results}
+\label{subsec:host_drain}
+
+The window buffer produces up to \(P\) window results in one output beat.
+The current drain serializes that beat, and the host reads one result per \texttt{win.stat}.
+The measured drain therefore takes about \(P\) times as long as reading each beat whole.
+We divide the drain by \(P\) for this reason.
+The quotient estimates a consumer that takes a whole output beat in one cycle.
+That consumer is not built yet, so \(C_{\text{drain}}/P\) is an estimate.
+We write \(C_{\text{drain}}\) for the processor cycles of the current serialized drain.
+One frame's window-buffer work is
+\begin{equation}
+\label{eq:frame_work}
+F_n = C_{\text{dstart},n} + C_{\text{drain},n}/P.
+\end{equation}
+Here \(F_n\) is the cost of running the window buffer on frame \(n\) and collecting its results under the whole-beat drain estimate.
+The parameter \(P\) is the number of windows the window buffer produces per cycle.
+In our experiments we set \(P = 8\).
+
+\subsection{Ping-Pong Buffers}
+\label{subsec:host_pingpong}
+
+The host keeps two packed-beat buffers, \(B_0\) and \(B_1\).
+Frame \(n\) is packed into \(B_{(n-1) \bmod 2}\), so consecutive frames always use different buffers.
+The host packs frame~1 into \(B_0\) and starts the window buffer on \(B_0\).
+Because \texttt{win.start} returns right away, the host then packs frame~2 into \(B_1\) while the window buffer streams frame~1 from \(B_0\) through the data cache.
+Once frame~1 has finished and its results are drained, the host reconfigures the window buffer with \texttt{win.cfg} and starts it on \(B_1\).
+The host then packs frame~3 into \(B_0\), which is free because frame~1 has been fully read.
+The buffers alternate in this way for every later frame.
+A buffer is never packed while the window buffer is still reading it, and the window buffer is reconfigured only after the drain.
+
+\subsection{Overlapped Multi-Frame Execution Model}
+\label{subsec:host_multiframe}
+
+The ping-pong schedule overlaps the packing of frame \(n+1\) with the window-buffer work of frame \(n\).
+We write \(C_{\text{sw}}\) for the processor cycles of the software baseline on one frame.
+The overlapped cost of \(N\) frames, the cycles hidden by overlap, and the speedup against software are
+\begin{align}
+\label{eq:tn}
+T_N &= C_{\text{prep},1} + \sum_{n=1}^{N-1} \max(F_n, C_{\text{prep},n+1}) + F_N, \\
+\label{eq:on}
+O_N &= \sum_{n=1}^{N-1} \min(F_n, C_{\text{prep},n+1}), \\
+\label{eq:sn}
+S_N &= \frac{N \cdot C_{\text{sw}}}{T_N}.
+\end{align}
+The first term of \(T_N\) is the packing of frame~1, which has no earlier window-buffer work to overlap with.
+Each middle term takes the longer of two concurrent intervals: the window-buffer work \(F_n\) of the current frame, and the packing \(C_{\text{prep},n+1}\) of the next frame.
+The last term is the window-buffer work of frame \(N\), which has no later packing to overlap with.
+The quantity \(O_N\) adds, for each overlapped pair, the shorter of those two intervals.
+That sum is the work hidden by running packing and the window buffer together.
+The speedup \(S_N\) compares \(N\) software frames with the overlapped window-buffer schedule.
+
+Figure~\ref{fig:host_timeline} walks through \(N = 4\) as an example.
+The host packs frame~1 into \(B_0\) and starts the window buffer on \(B_0\).
+While the window-buffer work \(F_1\) proceeds on \(B_0\), including the drain of frame~1, the host packs frame~2 into \(B_1\).
+After \(F_1\) completes, the host issues \texttt{win.cfg} and starts the window buffer on \(B_1\).
+While \(F_2\) proceeds on \(B_1\), including the drain of frame~2, the host packs frame~3 into \(B_0\).
+After \(F_2\) completes, the host reconfigures the window buffer and starts it on \(B_0\).
+While \(F_3\) proceeds on \(B_0\), including the drain of frame~3, the host packs frame~4 into \(B_1\).
+After \(F_3\) completes, the host starts the window buffer on \(B_1\) for frame~4.
+Frame~4 then completes as \(F_4\), and no later frame is packed.
+The four frames therefore use \(B_0\), \(B_1\), \(B_0\), and \(B_1\).
+The corresponding cost is
+\begin{equation}
+\label{eq:t4}
+T_4 = C_{\text{prep},1} + \max(F_1, C_{\text{prep},2}) + \max(F_2, C_{\text{prep},3}) + \max(F_3, C_{\text{prep},4}) + F_4.
+\end{equation}
+
+\begin{figure}[ht]
+\centering
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}[
+    x=1cm, y=1cm,
+    every node/.style={font=\scriptsize, align=center, inner sep=1.2pt},
+    host/.style={draw, fill=blue!12, minimum height=0.58cm, anchor=west},
+    proc/.style={draw, fill=orange!18, minimum height=0.58cm, anchor=west},
+    drain/.style={draw, fill=green!14, minimum height=0.58cm, anchor=west}
+  ]
+  \node[anchor=east] at (-0.12, 1.55) {Host};
+  \node[anchor=east] at (-0.12, 0.55) {Window buffer};
+
+  % pack 1 precedes F_1; later packs overlap the matching F_n
+  \node[host, minimum width=1.55cm] at (0.00, 1.55) {pack 1\\[-1pt]\(B_0\)};
+  \node[host, minimum width=2.55cm] at (1.70, 1.55) {pack 2\\[-1pt]\(B_1\)};
+  \node[host, minimum width=2.55cm] at (4.55, 1.55) {pack 3\\[-1pt]\(B_0\)};
+  \node[host, minimum width=2.55cm] at (7.40, 1.55) {pack 4\\[-1pt]\(B_1\)};
+
+  % each F_n is processing followed by the drain/P estimate
+  \node[proc, minimum width=1.55cm] at (1.70, 0.55) {\(C_{\text{dstart},1}\)\\[-1pt]\(B_0\)};
+  \node[drain, minimum width=1.15cm] at (3.25, 0.55) {drain 1};
+  \node[proc, minimum width=1.55cm] at (4.55, 0.55) {\(C_{\text{dstart},2}\)\\[-1pt]\(B_1\)};
+  \node[drain, minimum width=1.15cm] at (6.10, 0.55) {drain 2};
+  \node[proc, minimum width=1.55cm] at (7.40, 0.55) {\(C_{\text{dstart},3}\)\\[-1pt]\(B_0\)};
+  \node[drain, minimum width=1.15cm] at (8.95, 0.55) {drain 3};
+  \node[proc, minimum width=1.55cm] at (10.25, 0.55) {\(C_{\text{dstart},4}\)\\[-1pt]\(B_1\)};
+  \node[drain, minimum width=1.15cm] at (11.80, 0.55) {drain 4};
+
+  \draw[decorate, decoration={brace, amplitude=3.5pt, mirror}]
+    (1.70, 0.18) -- (4.40, 0.18) node[midway, below=4pt] {\(F_1\)};
+  \draw[decorate, decoration={brace, amplitude=3.5pt, mirror}]
+    (4.55, 0.18) -- (7.25, 0.18) node[midway, below=4pt] {\(F_2\)};
+  \draw[decorate, decoration={brace, amplitude=3.5pt, mirror}]
+    (7.40, 0.18) -- (10.10, 0.18) node[midway, below=4pt] {\(F_3\)};
+  \draw[decorate, decoration={brace, amplitude=3.5pt, mirror}]
+    (10.25, 0.18) -- (12.95, 0.18) node[midway, below=4pt] {\(F_4\)};
+
+  \draw[->] (0.00,-0.55) -- (13.15,-0.55);
+  \node[anchor=west] at (13.20,-0.55) {time};
+\end{tikzpicture}%
+}
+\caption{Overlapped execution of four frames on the ping-pong buffers \(B_0\) and \(B_1\).
+Each interval \(F_n\) is the window-buffer processing \(C_{\text{dstart},n}\) followed by the drain estimate \(C_{\text{drain},n}/P\).
+The host packs the next frame while the current frame's window-buffer work, including its drain, proceeds.
+The drain shown in the figure is that \(C_{\text{drain}}/P\) estimate.}
+\label{fig:host_timeline}
+\end{figure}
+
+\subsection{Four-Frame Ping-Pong Experiment}
+\label{subsec:host_experiment}
+
+We evaluate the overlapped schedule on four frames.
+The data cache is cold at the start of the run.
+We set \(N = 4\), \(K = 3\), and \(P = 8\), and we use the image sizes \(16 \times 16\) and \(128 \times 128\).
+The window buffer forms each \(K \times K\) window and applies a convolution with a unit-weight kernel.
+A unit-weight kernel simply adds all the values in the window.
+We use this kernel so that each window's result can be compared with the software result to check correctness.
+Here \(C_{\text{sw}}\) is the software baseline for one frame, and \(S_4 = 4 \times C_{\text{sw}} / T_4\).
+The reported \(T_4\) uses the drain estimate \(C_{\text{drain}}/P\), so the table follows the formulation above.
+Table~\ref{tab:host_pingpong} reports \(T_4\), \(C_{\text{sw}}\), and \(S_4\).
+
+\begin{table}[ht]
+\centering
+\caption{Four-frame ping-pong results for a cold data cache, with \(N = 4\), \(K = 3\), and \(P = 8\).
+\(T_4\) uses the drain estimate \(C_{\text{drain}}/P\).
+\(C_{\text{sw}}\) is the software baseline for one frame, and \(S_4 = 4 \times C_{\text{sw}} / T_4\).}
+\label{tab:host_pingpong}
+\begin{tabular}{lccc}
+\toprule
+\textbf{Image size} & \(\boldsymbol{T_4}\) \textbf{(cycles)} & \(\boldsymbol{C_{\text{sw}}}\) \textbf{(cycles)} & \(\boldsymbol{S_4}\) \\
+\midrule
+\(16 \times 16\) & 5{,}650.5 & 8{,}336 & 5.90\(\times\) \\
+\(128 \times 128\) & 420{,}200 & 644{,}241 & 6.13\(\times\) \\
+\bottomrule
+\end{tabular}
+\end{table}
