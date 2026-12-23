@@ -155,45 +155,29 @@ A unit-weight kernel simply adds all the values in the window.
 We use this kernel so that each window's result can be compared with the software result to check correctness.
 Here \(C_{\text{sw}}\) is the software baseline for one frame, and \(S_4 = 4 \times C_{\text{sw}} / T_4\).
 The reported \(T_4\) uses the drain estimate \(C_{\text{drain}}/P\), so the table follows the formulation above.
-Table~\ref{tab:host_pingpong} reports \(T_4\), \(C_{\text{sw}}\), and \(S_4\).
-
-\begin{table}[ht]
-\centering
-\caption{Four-frame ping-pong results for a cold data cache, with \(N = 4\), \(K = 3\), and \(P = 8\).
-\(T_4\) uses the drain estimate \(C_{\text{drain}}/P\).
-\(C_{\text{sw}}\) is the software baseline for one frame, and \(S_4 = 4 \times C_{\text{sw}} / T_4\).}
-\label{tab:host_pingpong}
-\begin{tabular}{lccc}
-\toprule
-\textbf{Image size} & \(\boldsymbol{T_4}\) \textbf{(cycles)} & \(\boldsymbol{C_{\text{sw}}}\) \textbf{(cycles)} & \(\boldsymbol{S_4}\) \\
-\midrule
-\(16 \times 16\) & 5{,}650.5 & 8{,}336 & 5.90\(\times\) \\
-\(128 \times 128\) & 420{,}200 & 644{,}241 & 6.13\(\times\) \\
-\bottomrule
-\end{tabular}
-\end{table}
-
-We then repeat the same cold four-frame schedule at \(P = 4\) and \(P = 16\).
-Table~\ref{tab:host_psweep} reports \(T_4\), \(C_{\text{sw}}\), and \(S_4\) at these three values of \(P\).
+Table~\ref{tab:host_pingpong} reports \(T_4\), \(C_{\text{sw}}\), and \(S_4\) at \(P = 8\), and at \(P = 4\) and \(P = 16\) under the same cold four-frame schedule.
 Each \(T_4\) uses the drain estimate \(C_{\text{drain}}/P\) of that run.
 
 \begin{table}[ht]
 \centering
-\caption{Four-frame speedup across \(P = 4\), \(P = 8\), and \(P = 16\), for a cold data cache, with \(N = 4\) and \(K = 3\).
+\caption{Four-frame ping-pong results for a cold data cache, with \(N = 4\) and \(K = 3\), at \(P = 4\), \(P = 8\), and \(P = 16\).
 \(T_4\) uses the drain estimate \(C_{\text{drain}}/P\).
-\(S_4 = 4 \times C_{\text{sw}} / T_4\).}
-\label{tab:host_psweep}
-\begin{tabular}{llccc}
+\(C_{\text{sw}}\) is the software baseline for one frame, and \(S_4 = 4 \times C_{\text{sw}} / T_4\).
+The \(T_4\) values at \(16 \times 16\) are rounded to the nearest cycle: 9{,}066.25 to 9{,}066, 5{,}650.5 to 5{,}651, and 5{,}115.75 to 5{,}116.
+Each \(S_4\) is computed from the unrounded \(T_4\).
+At \(P = 16\), the counter check was not counted as a pass, because the put counter records joined strips and is half the number of data-cache beats.
+The golden sums and the 32-sequence stress test nevertheless passed at \(P = 16\).}
+\label{tab:host_pingpong}
+\begin{tabular}{cccc@{\hspace{1.1em}}|@{\hspace{1.1em}}cccc}
 \toprule
-\textbf{Image size} & \(\boldsymbol{P}\) & \(\boldsymbol{T_4}\) \textbf{(cycles)} & \(\boldsymbol{C_{\text{sw}}}\) \textbf{(cycles)} & \(\boldsymbol{S_4}\) \\
+\multicolumn{4}{c}{\(\boldsymbol{16 \times 16}\)} & \multicolumn{4}{c}{\(\boldsymbol{128 \times 128}\)} \\
+\cmidrule(lr){1-4}\cmidrule(lr){5-8}
+\(\boldsymbol{P}\) & \(\boldsymbol{T_4}\) & \(\boldsymbol{C_{\text{sw}}}\) & \(\boldsymbol{S_4}\) & \(\boldsymbol{P}\) & \(\boldsymbol{T_4}\) & \(\boldsymbol{C_{\text{sw}}}\) & \(\boldsymbol{S_4}\) \\
+ & \textbf{(cycles)} & \textbf{(cycles)} & & & \textbf{(cycles)} & \textbf{(cycles)} & \\
 \midrule
-\(16 \times 16\) & 4 & 9{,}066.25 & 8{,}456 & 3.73\(\times\) \\
-\(16 \times 16\) & 8 & 5{,}650.5 & 8{,}336 & 5.90\(\times\) \\
-\(16 \times 16\) & 16 & 5{,}115.75 & 8{,}360 & 6.54\(\times\) \\
-\midrule
-\(128 \times 128\) & 4 & 707{,}936 & 654{,}292 & 3.70\(\times\) \\
-\(128 \times 128\) & 8 & 420{,}200 & 644{,}241 & 6.13\(\times\) \\
-\(128 \times 128\) & 16 & 378{,}759 & 640{,}089 & 6.76\(\times\) \\
+4 & 9{,}066 & 8{,}456 & 3.73\(\times\) & 4 & 707{,}936 & 654{,}292 & 3.70\(\times\) \\
+8 & 5{,}651 & 8{,}336 & 5.90\(\times\) & 8 & 420{,}200 & 644{,}241 & 6.13\(\times\) \\
+16 & 5{,}116 & 8{,}360 & 6.54\(\times\) & 16 & 378{,}759 & 640{,}089 & 6.76\(\times\) \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -205,6 +189,15 @@ At \(P = 4\), every overlapped pair is limited by the window-buffer work \(F_n\)
 At \(P = 16\), every overlapped pair is limited by the packing of the next frame.
 \(C_{\text{dstart}}\) at \(P = 16\) is close to its value at \(P = 8\), because both configurations stream the same number of 64-bit beats: when a band is taller than one beat, the remaining pixels of the same column occupy the following beats, so a strip at \(P = 16\) occupies two beats.
 The drain estimate \(C_{\text{drain}}/P\) still falls as \(P\) grows, but once packing is the longer interval, a shorter drain does not shorten \(T_4\) by the same amount.
+At \(P = 16\), each overlapped pair is therefore bound by the host-side packing \(C_{\text{prep}}\) of the next frame, and not by the drain of the window buffer, so a further reduction of \(C_{\text{drain}}/P\) cannot reduce \(T_4\).
+\(S_4\) can rise again only if a change to the processor shortens that packing.
+Such a change would have to reduce the processor cycles spent gathering the pixels of each column into 64-bit beats, for example by letting the processor assemble a packed beat in fewer instructions, or by a hardware packing path that prepares the next frame without occupying the processor for the whole of \(C_{\text{prep}}\).
+Either change would shorten the packing interval that now bounds \(T_4\), and would let the shorter drain at a larger \(P\) contribute to \(S_4\) again.
+The gain is bounded by the schedule itself.
+If the packing of each later frame were no longer than the window-buffer work it overlaps, the packing of frame~1 would still precede that schedule, and at \(P = 16\) the measured intervals would give \(T_4 = 4{,}260.5\) cycles at \(16 \times 16\) and \(T_4 = 301{,}170\) cycles at \(128 \times 128\).
+\(S_4\) would then rise from \(6.54\times\) to \(7.85\times\), and from \(6.76\times\) to \(8.50\times\).
+\(T_4\) would not fall to the drain estimate alone, because each window-buffer interval \(F_n\) still includes \(C_{\text{dstart}}\).
+If the packing of frame~1 were removed from the critical path as well, the same measured intervals would give \(T_4 = 2{,}940.5\) cycles at \(16 \times 16\) and \(T_4 = 231{,}718\) cycles at \(128 \times 128\), and \(S_4\) would rise to \(11.37\times\) and \(11.05\times\).
 The \(P = 4\) runs passed the five verification checks.
 At \(P = 16\), the counter check was not counted as a pass, because the put counter records joined strips and is half the number of data-cache beats.
 The golden sums and the 32-sequence stress test nevertheless passed at \(P = 16\).
