@@ -1,0 +1,100 @@
+\section{CPU Integration}
+\label{sec:cpu_integration}
+
+This section describes the integration of the window buffer into a RISC-V processor datapath.
+It first introduces the Piccolo core, states why this core was chosen for the integration experiments, and explains how its extensible instruction set supports a custom unit in the datapath.
+It then lists the custom instructions used by the \texttt{C2\_dstart} path and the Piccolo registers that take part in that operation, and describes the placement of the window buffer in Piccolo's memory hierarchy, the input feed path, and the output drain path.
+
+\subsection{Piccolo Core and Custom ISA Support}
+\label{subsec:piccolo_core}
+
+Piccolo is an open-source, three-stage, in-order, scalar RISC-V processor written in Bluespec SystemVerilog.
+The integration uses its \texttt{RV32ACIMU} configuration: the base integer instruction set, together with the multiply/divide, atomic, and compressed extensions, and with machine and user privilege modes.
+The core has a 32-entry, 32-bit general-purpose register file.
+Its near-core memory subsystem contains a 4~KiB direct-mapped L1 instruction cache and a 4~KiB direct-mapped L1 data cache, both with 32-byte lines.
+The data cache accepts one outstanding request.
+A 64-bit AXI4 fabric connects the caches to main memory.
+
+In the three-stage pipeline, Stage~1 fetches and decodes an instruction, reads the register file, resolves branches, and executes single-cycle scalar ALU operations.
+Stage~2 performs data-cache accesses and executes multi-cycle operations, including integer multiply and divide.
+Stage~3 writes the result back to the register file and retires the instruction.
+
+We chose Piccolo for the integration experiments for two reasons.
+First, Piccolo and the window buffer are both written in Bluespec SystemVerilog, so the window buffer can be placed inside the core datapath and the combined design can be simulated cycle by cycle on compiled RISC-V programs.
+Second, the short pipeline exposes the cost of the memory hierarchy and of the host interaction directly.
+The 32-bit scalar register file and the single-outstanding data cache do not provide a wide or deeply buffered host, so the integration is tested under conservative processor resources.
+
+Piccolo can host a custom unit in its datapath because the RISC-V specification reserves four major opcodes, \texttt{custom-0} through \texttt{custom-3}, for non-standard extensions.
+The window-buffer instructions use the R-type \texttt{custom-0} opcode, \texttt{0x0B}, and \texttt{funct3} selects the operation.
+Stage~1 decodes these instructions and forwards the source and destination register specifiers to Stage~2.
+Stage~2 dispatches them to the window buffer, which sits in that stage beside the existing multi-cycle units and uses the same pipeline handshake and bypass paths.
+Stage~3 writeback is unchanged.
+
+\subsection{Custom Instructions and Participating Registers}
+\label{subsec:win_isa_regs}
+
+Table~\ref{tab:win_c2_isa} lists the custom RISC-V instructions used by the \texttt{C2\_dstart} path.
+All three use the R-type \texttt{custom-0} opcode \texttt{0x0B}, and \texttt{funct3} distinguishes them.
+
+\begin{table}[H]
+\centering
+\footnotesize
+\caption{Custom RISC-V instructions of the \texttt{C2\_dstart} path. Each is an R-type instruction with opcode \texttt{custom-0} (\texttt{0x0B}).}
+\label{tab:win_c2_isa}
+\begin{tabular}{@{}lllp{7.2cm}@{}}
+\toprule
+\textbf{Instruction} & \textbf{\texttt{funct3}} & \textbf{Operands} & \textbf{Function} \\
+\midrule
+\texttt{win.cfg}   & \texttt{000} & --- & Resets and configures the window buffer for a new frame. \\
+\texttt{win.start} & \texttt{101} & \texttt{rs1}, \texttt{rs2} & Starts a non-blocking stream of \texttt{rs2} 64-bit beats from the data cache at address \texttt{rs1}, and returns immediately. \\
+\texttt{win.stat}  & \texttt{011} & \texttt{rs1}, \texttt{rd} & Reads status or a counter selected by \texttt{rs1}, or pops one 32-bit result into \texttt{rd}. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The following Piccolo registers take part in the operation of the window buffer.
+\begin{itemize}
+\item \textbf{General-purpose registers.}
+Stage~1 reads \texttt{rs1} and \texttt{rs2}, with bypass from Stage~2 and Stage~3, to supply the base address and the beat count of \texttt{win.start}, and the selector of \texttt{win.stat}.
+Stage~3 writes \texttt{rd} with the value returned by \texttt{win.stat}.
+\texttt{win.cfg} and \texttt{win.start} do not write a destination register.
+\item \textbf{Control and status registers.}
+On each data-cache load issued by the window buffer, Stage~2 reads \texttt{mstatus} and \texttt{satp}, so that the load uses the processor's current privilege and address-translation state.
+The program counter advances past a non-blocking \texttt{win.start} as soon as that instruction retires.
+\item \textbf{Stage~2 pipeline and bridge registers.}
+\texttt{rg\_stage2} holds the decoded window-buffer instruction, its operands, and the privilege mode.
+\texttt{rg\_issue\_win} and \texttt{rg\_win\_req\_sent} control the handoff of that instruction to the window buffer.
+\texttt{rg\_win\_mem\_issued}, \texttt{rg\_win\_mem\_armed}, and \texttt{rg\_win\_mem\_addr} record whether a window-buffer load has been issued to the data cache, whether that request has been armed, and the address of the outstanding 64-bit load.
+\item \textbf{Window-buffer beat registers.}
+\texttt{rg\_s0} and \texttt{rg\_s1} are the two 64-bit registers of the two-deep beat buffer.
+They hold the cache beats that have arrived and have not yet been passed to the line buffer.
+\end{itemize}
+
+\subsection{Memory-Hierarchy Placement, Feed Path, and Drain Path}
+\label{subsec:mem_placement}
+
+Figure~\ref{fig:piccolo_datapath_wb} shows the Piccolo datapath with the window buffer placed in Stage~2, next to the L1 data cache.
+The window buffer is not attached to the AXI4 fabric as a memory-mapped peripheral.
+From this position it reads packed input directly from the data cache, and the processor controls it with the custom instructions.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/piccolo_datapath_wb.pdf}
+\caption{Piccolo \texttt{RV32ACIMU} datapath with the window buffer in Stage~2, next to the L1 data cache. The input feed path, shown in orange, streams 64-bit beats from the data cache through a two-deep beat buffer into the window buffer. The output drain path, shown in teal, returns one 32-bit result at a time to the destination register through \texttt{win.stat}.}
+\label{fig:piccolo_datapath_wb}
+\end{figure}
+
+\paragraph{Input feed path.}
+The host issues a non-blocking \texttt{win.start} with a base address and a beat count.
+The window buffer then generates successive 8-byte-aligned addresses and issues 64-bit loads to the L1 data cache through a bridge in Stage~2.
+The data cache accepts one outstanding request, so a processor load or store and a window-buffer load are time-multiplexed on that port.
+Scalar ALU instructions are not stalled by the stream, which allows the host to pack the next frame while the window buffer is reading the current one.
+Each returning 64-bit beat enters a two-deep buffer of 64-bit beats inside the window buffer.
+That buffer separates the cache responses from the rate at which beats are accepted by the line buffer, and it joins successive beats of one column when a band is taller than one beat.
+The beats then pass through the line buffer and the window merge, which produce the windows.
+
+\paragraph{Output drain path.}
+The window merge produces up to \(P\) windows in one output beat.
+The window buffer reduces each window to one 32-bit result and places the results, in order, in an output queue.
+The host drains the queue with \texttt{win.stat}.
+Each such instruction pops one 32-bit result and returns it to the destination register through Stage~2 and Stage~3.

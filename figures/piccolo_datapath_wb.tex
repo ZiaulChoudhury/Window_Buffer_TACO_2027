@@ -1,0 +1,146 @@
+\documentclass[tikz,border=6pt]{standalone}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{amsmath}
+\usetikzlibrary{arrows.meta,positioning,fit,calc}
+
+\pgfdeclarelayer{corelayer}
+\pgfdeclarelayer{stagelayer}
+\pgfdeclarelayer{wblayer}
+\pgfsetlayers{corelayer,stagelayer,wblayer,main}
+
+\definecolor{coreBg}{RGB}{248,250,252}
+\definecolor{coreBorder}{RGB}{71,85,105}
+\definecolor{stageBg}{RGB}{255,255,255}
+\definecolor{stageBorder}{RGB}{148,163,184}
+\definecolor{stockFill}{RGB}{241,245,249}
+\definecolor{wbBg}{RGB}{255,247,237}
+\definecolor{wbBorder}{RGB}{217,119,6}
+\definecolor{wbBox}{RGB}{254,235,200}
+\definecolor{feedCol}{RGB}{194,65,12}
+\definecolor{drainCol}{RGB}{15,118,110}
+\definecolor{ctrlCol}{RGB}{71,85,105}
+\definecolor{memBg}{RGB}{248,250,252}
+\definecolor{fabricFill}{RGB}{226,232,240}
+
+\begin{document}
+\begin{tikzpicture}[
+  font=\sffamily,
+  >=Stealth,
+  box/.style={draw=stageBorder, fill=stockFill, rounded corners=2.5pt, align=center, inner sep=4pt, font=\sffamily\scriptsize},
+  wbitem/.style={draw=wbBorder, fill=wbBox, rounded corners=2.5pt, align=center, inner sep=4pt, font=\sffamily\scriptsize},
+  stagebox/.style={draw=stageBorder, fill=stageBg, rounded corners=4pt, line width=0.75pt},
+  arrow/.style={->, line width=0.85pt, draw=ctrlCol},
+  feedarrow/.style={->, line width=1.2pt, draw=feedCol},
+  drainarrow/.style={->, line width=1.2pt, draw=drainCol},
+  biarrow/.style={<->, line width=0.85pt, draw=ctrlCol},
+]
+
+% ==================== STAGE 1 ====================
+\node[box, minimum width=2.85cm, minimum height=0.82cm] (gpr) at (0, 2.55) {\textbf{GPR File} (\texttt{x0--x31})\\[-1pt]{\tiny reads \texttt{rs1}, \texttt{rs2}}};
+\node[wbitem, minimum width=2.85cm, minimum height=0.95cm] (dec) at (0, 1.15) {\textbf{\texttt{custom-0} Decode}\\[-1pt]{\tiny opcode \texttt{0x0B}}\\[-1pt]{\tiny \texttt{win.cfg / start / stat}}};
+\node[box, minimum width=2.85cm, minimum height=0.78cm] (alu) at (0, -0.20) {\textbf{Fetch \& Scalar ALU}\\[-1pt]{\tiny \texttt{pc}, branch, 1-cyc ALU}};
+
+\begin{pgfonlayer}{stagelayer}
+  \node[stagebox, fit=(gpr)(dec)(alu), inner xsep=7pt, inner ysep=10pt, yshift=5pt] (stage1) {};
+  \node[anchor=north, font=\sffamily\scriptsize\bfseries, text=coreBorder] at ($(stage1.north)+(0,-2pt)$) {Stage 1: IF / Decode / ALU};
+\end{pgfonlayer}
+
+% ==================== STAGE 2 ====================
+\node[box, minimum width=3.15cm, minimum height=0.72cm] (mbox) at (5.30, 2.55) {\textbf{MBox (Mul/Div)} \&\\[-1pt]{\tiny CPU \texttt{LD/ST} Path}};
+\node[box, minimum width=3.15cm, minimum height=0.72cm] (csr) at (8.95, 2.55) {\textbf{CSR File} (\texttt{mstatus}, \texttt{satp})\\[-1pt]{\tiny priv \& mem attributes}};
+
+% Window Buffer internal pipeline (left to right)
+\node[wbitem, minimum width=1.48cm, minimum height=1.18cm] (beatbuf) at (4.55, 0.90) {\textbf{Depth-2}\\[-1pt]\textbf{Beat Buf}\\[-1pt]{\tiny 2$\times$64\,b}};
+\node[wbitem, minimum width=1.48cm, minimum height=1.18cm] (linebuf) at (6.28, 0.90) {\textbf{Line}\\[-1pt]\textbf{Buffer}\\[-1pt]{\tiny $K{-}1$ rows}};
+\node[wbitem, minimum width=1.48cm, minimum height=1.18cm] (merge)   at (8.01, 0.90) {\textbf{Window}\\[-1pt]\textbf{Merge}\\[-1pt]{\tiny $P$ windows/beat}};
+\node[wbitem, minimum width=1.45cm, minimum height=1.18cm] (outq)    at (9.74, 0.90) {\textbf{Output}\\[-1pt]\textbf{FIFO}\\[-1pt]{\tiny 32\,b results}};
+
+% Bridge bar inside Stage 2 below Window Buffer
+\node[wbitem, fill=wbBg, minimum width=6.65cm, minimum height=0.58cm] (bridge) at (7.14, -0.45) {\textbf{Data-Cache Bridge}\\[-1pt]{\tiny one outstanding 64-bit load}};
+
+% Window Buffer container
+\begin{pgfonlayer}{wblayer}
+  \node[draw=wbBorder, fill=wbBg, rounded corners=3.5pt, line width=0.9pt, fit=(beatbuf)(linebuf)(merge)(outq), inner xsep=6pt, inner ysep=10pt, yshift=3pt] (wbuf) {};
+  \node[anchor=north west, font=\sffamily\tiny\bfseries, text=feedCol] at ($(wbuf.north west)+(4pt,-1.5pt)$) {Window Buffer};
+\end{pgfonlayer}
+
+% Stage 2 container
+\begin{pgfonlayer}{stagelayer}
+  \node[stagebox, draw=wbBorder!75!stageBorder, line width=0.85pt, fit=(mbox)(csr)(wbuf)(bridge), inner xsep=9pt, inner ysep=10pt, yshift=4pt] (stage2) {};
+  \node[anchor=north, font=\sffamily\scriptsize\bfseries, text=coreBorder] at ($(stage2.north)+(0,-2pt)$) {Stage 2: Memory Access \& Multi-Cycle Execute};
+\end{pgfonlayer}
+
+% ==================== STAGE 3 ====================
+\node[box, minimum width=2.45cm, minimum height=3.20cm] (wbstage) at (14.05, 1.12) {\textbf{Writeback \&}\\[-1pt]\textbf{Retirement}\\[6pt]{\tiny Commits ALU,}\\[-1pt]{\tiny MBox, \texttt{LD}, and}\\[-1pt]{\tiny \texttt{win.stat} to \texttt{rd}}\\[6pt]{\tiny Updates \texttt{minstret}}};
+
+\begin{pgfonlayer}{stagelayer}
+  \node[stagebox, fit=(wbstage), inner xsep=7pt, inner ysep=10pt, yshift=4pt] (stage3) {};
+  \node[anchor=north, font=\sffamily\scriptsize\bfseries, text=coreBorder] at ($(stage3.north)+(0,-2pt)$) {Stage 3: WB};
+\end{pgfonlayer}
+
+% ==================== CORE BOUNDARY ====================
+\begin{pgfonlayer}{corelayer}
+  \node[draw=coreBorder, fill=coreBg, rounded corners=6pt, line width=1pt, fit=(stage1)(stage2)(stage3), inner xsep=12pt, inner ysep=16pt, yshift=6pt] (core) {};
+  \node[anchor=north west, font=\sffamily\footnotesize\bfseries, text=coreBorder] at ($(core.north west)+(8pt,-4pt)$) {Piccolo 3-Stage In-Order RV32ACIMU Core};
+\end{pgfonlayer}
+
+% ==================== NEAR-MEM CACHES ====================
+\node[box, fill=white, minimum width=3.45cm, minimum height=0.95cm] (icache) at (0.0, -3.15) {\textbf{L1 Instruction Cache}\\[-1pt]{\tiny 4\,KiB, direct-mapped, 32\,B lines}};
+\node[box, fill=white, minimum width=7.25cm, minimum height=0.95cm] (dcache) at (7.14, -3.15) {\textbf{L1 Data Cache}\\[-1pt]{\tiny 4\,KiB, direct-mapped, 32\,B lines, 1-outstanding (time-muxed CPU \texttt{LD/ST} / Window Buffer)}};
+
+\begin{pgfonlayer}{corelayer}
+  \node[draw=coreBorder, fill=memBg, rounded corners=5pt, line width=0.85pt, fit=(icache)(dcache), inner xsep=10pt, inner ysep=13pt, yshift=3pt] (nearmem) {};
+  \node[anchor=north west, font=\sffamily\scriptsize\bfseries, text=coreBorder] at ($(nearmem.north west)+(6pt,-2pt)$) {Near-Core Memory Subsystem};
+\end{pgfonlayer}
+
+% ==================== AXI4 FABRIC & DRAM ====================
+\node[box, fill=fabricFill, draw=coreBorder, minimum width=13.5cm, minimum height=0.56cm] (fabric) at (5.35, -4.65) {\textbf{64-bit AXI4 System Interconnect Fabric}};
+\node[box, fill=white, draw=coreBorder, minimum width=13.5cm, minimum height=0.56cm] (dram) at (5.35, -5.58) {\textbf{Main Memory}};
+
+% ==================== ARROWS ====================
+% Stage 1 -> Stage 2
+\draw[arrow] (stage1.east |- dec) -- node[above, font=\sffamily\tiny, align=center] {\texttt{rs1}, \texttt{rs2}, \texttt{rd}} (stage2.west |- dec);
+
+% Stage 2 -> Stage 3 (drain)
+\draw[drainarrow] (outq.east) -- (stage3.west |- outq);
+\node[above, font=\sffamily\tiny\bfseries, text=drainCol] at ($(stage2.east |- outq)!0.5!(stage3.west |- outq)$) {\texttt{win.stat} (32\,b)};
+
+% Stage 3 -> Stage 1 GPR writeback & bypass (cleanly ABOVE core)
+\draw[drainarrow] (stage3.north) -- ++(0,1.22) -| node[pos=0.25, above, font=\sffamily\tiny\bfseries, text=drainCol] {GPR writeback (\texttt{rd}) \& Stage 2/3 bypass to Stage 1} (stage1.north);
+
+% Internal Window Buffer feed flow
+\draw[feedarrow] (beatbuf.east) -- (linebuf.west);
+\draw[feedarrow] (linebuf.east) -- (merge.west);
+\draw[drainarrow] (merge.east) -- (outq.west);
+
+% Bridge -> BeatBuf (feed)
+\draw[feedarrow] (bridge.north -| beatbuf.south) -- node[right, font=\sffamily\tiny\bfseries, text=feedCol] {64\,b beat} (beatbuf.south);
+
+% CSR -> Bridge (attributes)
+\draw[arrow, dashed] (csr.east) -- ++(0.32,0) |- (bridge.east);
+
+% Stage 1 <-> L1 I$
+\draw[biarrow] (stage1.south -| icache.north) -- node[pos=0.52, right, font=\sffamily\tiny] {Inst.\ fetch} (icache.north);
+
+% Stage 2 CPU LD/ST <-> L1 D$
+\draw[biarrow] ($(dcache.north)+(-2.6,0)$) -- node[pos=0.52, left, font=\sffamily\tiny, align=right] {CPU\\[-1pt]\texttt{LD/ST}} ($(stage2.south)+(-2.6,0)$);
+
+% Bridge <-> L1 D$ (Feed path)
+\draw[feedarrow, <->] (bridge.south) -- node[pos=0.52, right, font=\sffamily\tiny\bfseries, text=feedCol] {Feed path: 64-bit loads} (dcache.north);
+
+% Caches <-> Fabric <-> DRAM
+\draw[biarrow] (icache.south) -- (icache.south |- fabric.north);
+\draw[biarrow] (dcache.south) -- (dcache.south |- fabric.north);
+\draw[biarrow] (fabric.south) -- (dram.north);
+
+% ==================== LEGEND ====================
+\node[anchor=center, font=\sffamily\scriptsize] at (5.35, -6.32) {%
+  \tikz[baseline=-0.5ex]\draw[wbBorder, fill=wbBox, rounded corners=1.5pt] (0,0) rectangle (0.35,0.22); Added for Window Buffer \qquad
+  \tikz[baseline=-0.5ex]\draw[stageBorder, fill=stockFill, rounded corners=1.5pt] (0,0) rectangle (0.35,0.22); Stock Piccolo \qquad
+  \tikz[baseline=-0.5ex]\draw[feedarrow] (0,0.08) -- (0.45,0.08); Input Feed Path (64\,b) \qquad
+  \tikz[baseline=-0.5ex]\draw[drainarrow] (0,0.08) -- (0.45,0.08); Output Drain Path (32\,b)%
+};
+
+\end{tikzpicture}
+\end{document}
