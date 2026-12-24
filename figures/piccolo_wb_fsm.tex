@@ -1,0 +1,52 @@
+\documentclass[tikz,border=10pt]{standalone}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usetikzlibrary{arrows.meta,calc}
+
+\begin{document}
+\begin{tikzpicture}[
+  font=\sffamily\footnotesize,
+  >=Stealth,
+  st/.style={draw=black, fill=white, align=center, line width=0.8pt,
+             text width=2.55cm, minimum height=1.85cm, inner sep=4pt},
+  wb/.style={draw=black, fill=white, align=center, line width=0.8pt,
+             minimum width=3.3cm, minimum height=1.15cm, inner sep=4pt},
+  arr/.style={->, line width=0.8pt, draw=black},
+  lbl/.style={font=\sffamily\footnotesize, inner sep=2pt, align=center}
+]
+\node[st] (idle)  at (0,0) {\textbf{Idle}};
+\node[st] (cfg)   at (4.5,0) {\textbf{Configured}\\[3pt]\texttt{rg\_stage2}};
+\node[st] (run)   at (9.0,0) {\textbf{Streaming}\\[3pt]\texttt{rs1}, \texttt{rs2}\\ \texttt{rg\_win\_mem\_addr}};
+\node[st] (done)  at (4.5,-3.7) {\textbf{Drained}\\[3pt]\texttt{rd}};
+\node[wb] (wb)    at (13.6,0) {Window buffer};
+\node[st] (ready) at (13.6,-3.7) {\textbf{Results ready}\\[3pt]\texttt{rs1}, \texttt{rd}};
+
+\draw[arr] (idle.east) -- (cfg.west);
+\node[lbl, above] at ($(idle.east)!0.5!(cfg.west)$) {\texttt{win.cfg}};
+
+\draw[arr] (cfg.east) -- (run.west);
+\node[lbl, above] at ($(cfg.east)!0.5!(run.west)$) {\texttt{win.start}};
+
+% feed complete: Streaming down-right? Results ready is below WB.
+% straight diagonal from Streaming south-east to Results ready north-west
+\draw[arr] (run.south east) -- (ready.north west);
+\node[lbl, above right] at ($(run.south east)!0.48!(ready.north west)$) {feed complete};
+
+\draw[arr] (ready.west) -- (done.east);
+\node[lbl, above] at ($(ready.west)!0.5!(done.east)$) {\texttt{win.stat}};
+
+\draw[arr] ($(ready.south)+(-0.45,0)$) -- ++(0,-0.55) -- ++(0.9,0) -- ($(ready.south)+(0.45,0)$);
+\node[lbl, below] at ($(ready.south)+(0,-0.55)$) {\texttt{win.stat}};
+
+\draw[arr] (done.north) -- (cfg.south);
+\node[lbl, left] at ($(done.north)!0.5!(cfg.south)$) {\texttt{win.cfg}};
+
+% straight horizontal feed
+\draw[arr] (run.east) -- (wb.west);
+\node[lbl, above] at ($(run.east)!0.5!(wb.west)$) {feed};
+
+% straight vertical drain
+\draw[arr] (wb.south) -- (ready.north);
+\node[lbl, right] at ($(wb.south)!0.5!(ready.north)$) {drain};
+\end{tikzpicture}
+\end{document}

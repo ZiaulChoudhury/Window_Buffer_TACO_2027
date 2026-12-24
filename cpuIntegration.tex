@@ -3,7 +3,13 @@
 
 This section describes the integration of the window buffer into a RISC-V processor datapath.
 It first introduces the Piccolo core, states why this core was chosen for the integration experiments, and explains how its extensible instruction set supports a custom unit in the datapath.
-It then lists the custom instructions used by the \texttt{C2\_dstart} path and the Piccolo registers that take part in that operation, and describes the placement of the window buffer in Piccolo's memory hierarchy, the input feed path, and the output drain path.
+It then lists the custom instructions used to configure, feed, and drain the window buffer, and the Piccolo registers that take part in those operations. It also describes the placement of the window buffer in Piccolo's memory hierarchy, the input feed path, and the output drain path.
+
+The input and the results use different widths, because they travel on different paths of Piccolo.
+The input arrives as packed 64-bit beats.
+Piccolo's general-purpose registers are 32 bits wide, but a doubleword load returns 64 bits from the data cache, and the AXI4 fabric between that cache and memory is 64 bits wide.
+The window buffer therefore reads the packed input with 64-bit loads.
+Each result is one 32-bit value, because \texttt{win.stat} writes it into the 32-bit destination register \texttt{rd}.
 
 \subsection{Piccolo Core and Custom ISA Support}
 \label{subsec:piccolo_core}
@@ -33,42 +39,40 @@ Stage~3 writeback is unchanged.
 \subsection{Custom Instructions and Participating Registers}
 \label{subsec:win_isa_regs}
 
-Table~\ref{tab:win_c2_isa} lists the custom RISC-V instructions used by the \texttt{C2\_dstart} path.
+Table~\ref{tab:win_c2_isa} lists these instructions.
 All three use the R-type \texttt{custom-0} opcode \texttt{0x0B}, and \texttt{funct3} distinguishes them.
 
 \begin{table}[H]
 \centering
 \footnotesize
-\caption{Custom RISC-V instructions of the \texttt{C2\_dstart} path. Each is an R-type instruction with opcode \texttt{custom-0} (\texttt{0x0B}).}
+\caption{Custom RISC-V instructions used to configure, feed, and drain the window buffer. Each is an R-type instruction with opcode \texttt{custom-0} (\texttt{0x0B}).}
 \label{tab:win_c2_isa}
 \begin{tabular}{@{}lllp{7.2cm}@{}}
 \toprule
 \textbf{Instruction} & \textbf{\texttt{funct3}} & \textbf{Operands} & \textbf{Function} \\
 \midrule
 \texttt{win.cfg}   & \texttt{000} & --- & Resets and configures the window buffer for a new frame. \\
-\texttt{win.start} & \texttt{101} & \texttt{rs1}, \texttt{rs2} & Starts a non-blocking stream of \texttt{rs2} 64-bit beats from the data cache at address \texttt{rs1}, and returns immediately. \\
+\texttt{win.start} & \texttt{101} & \texttt{rs1}, \texttt{rs2} & Starts a non-blocking stream of \texttt{rs2} packed 64-bit beats from the data cache at address \texttt{rs1}, and returns immediately. \\
 \texttt{win.stat}  & \texttt{011} & \texttt{rs1}, \texttt{rd} & Reads status or a counter selected by \texttt{rs1}, or pops one 32-bit result into \texttt{rd}. \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-The following Piccolo registers take part in the operation of the window buffer.
-\begin{itemize}
-\item \textbf{General-purpose registers.}
-Stage~1 reads \texttt{rs1} and \texttt{rs2}, with bypass from Stage~2 and Stage~3, to supply the base address and the beat count of \texttt{win.start}, and the selector of \texttt{win.stat}.
-Stage~3 writes \texttt{rd} with the value returned by \texttt{win.stat}.
-\texttt{win.cfg} and \texttt{win.start} do not write a destination register.
-\item \textbf{Control and status registers.}
-On each data-cache load issued by the window buffer, Stage~2 reads \texttt{mstatus} and \texttt{satp}, so that the load uses the processor's current privilege and address-translation state.
-The program counter advances past a non-blocking \texttt{win.start} as soon as that instruction retires.
-\item \textbf{Stage~2 pipeline and bridge registers.}
-\texttt{rg\_stage2} holds the decoded window-buffer instruction, its operands, and the privilege mode.
-\texttt{rg\_issue\_win} and \texttt{rg\_win\_req\_sent} control the handoff of that instruction to the window buffer.
-\texttt{rg\_win\_mem\_issued}, \texttt{rg\_win\_mem\_armed}, and \texttt{rg\_win\_mem\_addr} record whether a window-buffer load has been issued to the data cache, whether that request has been armed, and the address of the outstanding 64-bit load.
-\item \textbf{Window-buffer beat registers.}
-\texttt{rg\_s0} and \texttt{rg\_s1} are the two 64-bit registers of the two-deep beat buffer.
-They hold the cache beats that have arrived and have not yet been passed to the line buffer.
-\end{itemize}
+Figure~\ref{fig:wb_fsm} shows the operation of the window buffer as a finite state machine.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/piccolo_wb_fsm.pdf}
+\caption{Finite state machine of the window buffer. The arrows are labeled with the custom instructions \texttt{win.cfg}, \texttt{win.start}, and \texttt{win.stat}. The transition from Streaming to Results ready is the completion of the feed. The window buffer is fed from, and drained to, the states shown by the feed and drain arrows.}
+\label{fig:wb_fsm}
+\end{figure}
+
+The window buffer starts in Idle, and \texttt{win.cfg} moves it to Configured.
+\texttt{win.start} moves it to Streaming, and the completion of the feed moves it to Results ready.
+\texttt{win.stat} pops the results into \texttt{rd} and moves the window buffer to Drained, from which a later \texttt{win.cfg} returns it to Configured.
+The registers named in the states are registers of Piccolo.
+In Streaming, \texttt{rs1} gives the base address of the feed, and \texttt{rs2} gives the beat count of the frame as the number of packed 64-bit beats.
+\texttt{rg\_win\_mem\_addr}, added to Stage~2, holds the address of each outstanding data-cache load.
 
 \subsection{Memory-Hierarchy Placement, Feed Path, and Drain Path}
 \label{subsec:mem_placement}
