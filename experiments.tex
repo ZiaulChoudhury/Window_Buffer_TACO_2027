@@ -118,3 +118,46 @@ The experimental results reveal three clear efficiency trends. First, \textbf{ke
 
 
     
+
+\subsection{End-to-End 2D Vision Kernel Evaluation}
+\label{subsec:exp5_vision_kernels}
+
+To evaluate how the integrated window buffer performs on complete software workloads, we benchmark six representative 3$\times$3 2D vision kernels---Median, Census/LBP, Erosion, Gaussian, Sobel, and Canny non-maximum suppression (NMS)---on the window-buffer-enabled Piccolo core at both 16$\times$16 (resident in the 4~KiB L1 data cache) and 128$\times$128 (exceeding the L1 data cache) with parallelism factor \(P = 8\) and cold data-cache state.
+All hardware configurations are verified bit-exact against an \texttt{-O3} compiled scalar RISC-V software baseline.
+
+To separate the contribution of the window buffer from that of a wide consumer, we evaluate three configurations on top of Figure~\ref{fig:piccolo_datapath_wb}.
+First, in the dynamically configurable scalar drain mode, software drains each 3$\times$3 window into 32-bit general-purpose registers (GPRs) through three \texttt{win.get} instructions and executes the kernel in scalar RISC-V code.
+Second, to evaluate the dynamically configurable vector drain mode without introducing fixed-function kernel accelerators, we conduct a controlled experiment in which the tightly coupled functional unit on the vector drain path of Figure~\ref{fig:piccolo_datapath_wb} is replaced with a lightweight, experimental 9-lane vector functional unit exposed through custom processor instructions (loading a whole 3$\times$3 window into a vector register and executing general-purpose lane-wise dot products, reductions, comparisons, and lane reads).
+Third, to isolate the window buffer's own benefit from the 9-lane vector arithmetic, we run a memory-fed vector functional unit baseline (\emph{Mem-Fed VecFU}) that uses the exact same experimental vector instructions but populates the 3$\times$3 vector register directly from memory with scalar loads and lane-insert instructions, bypassing the window buffer entirely.
+This experimental vector functional unit is used solely for kernel evaluation and is not part of the baseline window-buffer-enabled Piccolo RTL.
+
+\begin{table}[h!]
+\centering
+\caption{Speedup comparison on six 3$\times$3 2D vision kernels at 128$\times$128 (\(P = 8\)). Values greater than \(1.00\times\) indicate faster execution. \emph{Mem-Fed VecFU} feeds the experimental vector functional unit directly from memory without the window buffer; \emph{WB + VecFU} feeds it from the window buffer (both drain-only and end-to-end including input packing).}
+\label{tab:exp5_vision_kernels}
+\setlength{\tabcolsep}{3.8pt}
+\begin{tabular}{lcccc}
+\toprule
+ & \multicolumn{2}{c}{\textbf{Speedup vs.\ Scalar \texttt{-O3}}} & \multicolumn{2}{c}{\textbf{WB + VecFU Speedup vs.\ Mem-Fed}} \\
+\cmidrule(lr){2-3} \cmidrule(lr){4-5}
+\textbf{2D Vision Kernel} & \textbf{Mem-Fed VecFU} & \textbf{WB + VecFU} & \textbf{Drain-Only} & \textbf{End-to-End} \\
+\midrule
+3$\times$3 Median & 1.74$\times$ & \textbf{8.47$\times$} & \textbf{4.87$\times$} & \textbf{3.24$\times$} \\
+Census / LBP      & 0.98$\times$ & \textbf{4.78$\times$} & \textbf{4.87$\times$} & \textbf{3.24$\times$} \\
+Erosion           & 0.97$\times$ & \textbf{4.68$\times$} & \textbf{4.82$\times$} & \textbf{3.19$\times$} \\
+Gaussian          & 0.54$\times$ & \textbf{2.46$\times$} & \textbf{4.58$\times$} & \textbf{3.13$\times$} \\
+Sobel             & 0.60$\times$ & \textbf{1.77$\times$} & \textbf{2.96$\times$} & \textbf{2.39$\times$} \\
+Canny NMS         & 0.83$\times$ & \textbf{1.45$\times$} & \textbf{1.75$\times$} & \textbf{1.59$\times$} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:exp5_vision_kernels} summarizes the 128$\times$128 results; the 16$\times$16 runs follow the same trend closely (1.68$\times$--4.77$\times$ drain-only and 1.61$\times$--3.23$\times$ end-to-end over \emph{Mem-Fed VecFU}), confirming that the advantage persists once the frame exceeds the L1 data cache.
+Four architectural conclusions emerge from this study:
+
+\begin{enumerate}
+    \item \textbf{Neither unit succeeds in isolation.} Under scalar drain mode (\texttt{win.get}), representative kernels run slower than the \texttt{-O3} baseline (0.58$\times$--0.79$\times$) because unpacking three 32-bit words into nine pixel bytes in 32-bit GPRs adds more scalar instructions per window than 2D address elimination saves. Conversely, \emph{Mem-Fed VecFU} without the window buffer runs slower than or merely ties the \texttt{-O3} baseline on five of six kernels (0.54$\times$--0.98$\times$, with only 3$\times$3 Median reaching 1.74$\times$) because loading nine neighborhood bytes from memory and inserting them into vector lanes costs 42--77 cycles per window (cyc/win).
+    \item \textbf{The window buffer is the dominant source of speedup and follows an Amdahl trend across kernel complexity.} Pairing the window buffer with the experimental vector functional unit replaces nine neighborhood loads and lane insertions with a single whole-window drain, delivering 1.75$\times$--4.87$\times$ drain-only speedup over \emph{Mem-Fed VecFU} (1.45$\times$--8.47$\times$ over scalar \texttt{-O3}). The six kernels span three clear regimes: four distinct single-operation operator families---rank filtering (Median), binary descriptors (Census/LBP), morphological reduction (Erosion), and linear filtering (Gaussian)---all converge to the same 8--9~cyc/win floor (4.58$\times$--4.87$\times$ over \emph{Mem-Fed VecFU}), demonstrating operator-family generality; dual-pass filtering with scalar post-processing (Sobel, 19~cyc/win) tapers to 2.96$\times$; and branch-heavy directional post-processing (Canny NMS, 44~cyc/win) sets the control-bound lower bound at 1.75$\times$.
+    \item \textbf{End-to-end gains hold even with software input packing.} When the one-time software packing overhead into 64-bit input beats (\(\approx 72\text{k}\) cycles at 128$\times$128) is included, \emph{WB + VecFU} remains 1.59$\times$--3.24$\times$ faster than \emph{Mem-Fed VecFU} (and 1.32$\times$--5.64$\times$ faster than scalar \texttt{-O3}) across all six kernels. In streaming or multi-pass pipelines where frames arrive already packed or are reused across multiple filters, this packing cost is amortized.
+    \item \textbf{Consumer execution width sets the remaining flat line.} Hardware performance counters read via \texttt{win.stat} show that the window buffer completes frame ingestion in 6,016 active cycles at 128$\times$128 while spending 127k--651k cycles backpressured waiting on the single-issue core to drain windows one at a time. The window buffer itself is no longer the limiter; adopting a larger standard processor with wider issue width, higher data bandwidth, and a larger data cache would eliminate this consumer-side saturation and expose more of the window buffer's available throughput.
+\end{enumerate}
