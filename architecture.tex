@@ -1,48 +1,132 @@
 
-\section{Window Generator Architecture}
-This section describes the proposed window generator architecture. In our design, the parameter $P$ determines the number of windows generated per cycle, which is also the off-chip memory bandwith. We focus on a specific sliding behaviour—\emph{unit-stride traversal}—where each window advances by a single step. Although the proposed approach can support arbitrary stride settings, larger strides naturally reduce data reuse across adjacent windows.
+\section{Microarchitecture of the 2D Window-Buffer Reuse Tier}
+\label{sec:architecture}
+This section describes the microarchitecture of the stateful 2D window-buffer reuse tier. The tier exposes two interfaces. A \emph{strip-ingress interface}, fed from the CPU through the \texttt{Near\_Mem} path, delivers one vertical strip of the input slice per cycle. A \emph{window-egress interface}, consumed by the host CPU datapath, delivers $P$ vertically stacked $K \times K$ windows per cycle in steady state. The parameter $P$ is the number of input elements accepted, and the number of windows produced, per cycle. We consider \emph{unit-stride traversal}, in which consecutive windows are offset by one element; larger strides are a subsampling of the same window stream and reduce reuse between adjacent windows.
 
-The window generator consists of two primary components: a memory module and a combiner unit. The memory module, implemented using on-chip BRAMs, is responsible for forming aggregate vectors from the streaming input data. Each aggregate vector contains elements that correspond to columns of multiple overlapping vertical windows spaced with a stride of one. For instance, consider the aggregate vector [1, 2, 3, 4, 5] and a $3\times3$ window configuration. The resulting column vectors would be [1, 2, 3], [2, 3, 4], and [3, 4, 5]. The combiner unit reads these aggregate vectors from the memory block, disaggregates the columns, and assembles them over successive cycles to generate the parallel windows. Continuing the previous example, the combiner unit would read three such aggregate vectors and produce three $3\times3$ windows after three cycles. The window generator is runtime-configurable and controlled by an 8-bit kernel register and a 16-bit width register. The kernel register specifies the window dimensions, while the width register defines the slice width. Notably, the generator’s operation depends only on the slice width and not on the slice height.
+The tier consists of two components. The \emph{overlap SRAM} (\texttt{mkLine}) holds the persistent vertical overlap: one word per column, containing the $K-1$ most recent elements of that column. On each steady-state cycle it combines the stored context of the current column with the incoming strip to form an \emph{aggregate vector} of $K-1+P$ elements. An aggregate vector contains the columns of $P$ vertically overlapping windows of stride one. For example, the aggregate vector $[1, 2, 3, 4, 5]$ with $K=3$ contains the column vectors $[1, 2, 3]$, $[2, 3, 4]$, and $[3, 4, 5]$. The \emph{combiner} (\texttt{mkMerge}) extracts these $P$ column vectors from each aggregate vector, and a shift-register stage aligns the column vectors of $K$ consecutive columns to emit $P$ complete $K \times K$ windows. The tier is configured at run time by an 8-bit kernel register and a 16-bit width register, which select the window size $K$ and the slice width $I_c$, respectively. Its address generation depends on the slice width and not on the slice height; the slice height determines only the number of strips supplied at the ingress.
 
 \begin{figure}
 \centering
  \includegraphics[scale=0.7]{figures/new_mem_design.eps}
-\caption{Schematic of the memory module. Aggregated vectors are sent to the combiner unit after a sequence of shift and concatenate operations.} 
+\caption{Overlap SRAM (\texttt{mkLine}). Word$_j$ holds the $K-1$ most recent elements of column $j$. In the \textsc{Fill} phase ($C_r < K-1$), successive elements of a column are shifted into its word. In the \textsc{Steady} phase, the stored context is concatenated with the incoming strip to form the aggregate vector sent to the combiner, and the $K-1$ newest elements of the aggregate are written back.}
  \label{fig:detailed_design}
 \end{figure}
 
-\subsection{Memory Module}
+\subsection{Overlap SRAM}
 \label{subsec:memory_module}
-The memory block forms the core of the window generator’s data management subsystem. It is responsible for buffering, updating, and supplying input data to the downstream \emph{Combiner Unit} in a continuous streaming fashion. The streaming process begins at the CPU host, which transmits the input tensor to the FPGA as a sequence of \emph{vertical strips}—each representing a contiguous set of elements from a single column across multiple rows. These strips capture the column-wise spatial context required for constructing parallel windows. The CPU streams them sequentially into the memory module, ensuring that each strip aligns precisely with its corresponding column position in the input slice.
+The overlap SRAM retains the vertical context that successive strips of a column share and supplies aggregate vectors to the combiner. The producer presents each 2D slice as a sequence of \emph{vertical strips}, each comprising contiguous elements of one column, and supplies the strips of successive columns in horizontal sweeps. Strip formation from row-major data in memory is described in Section~\ref{subsec:host_interface}.
 
-Architecturally, the memory module is implemented as a \emph{circular buffer} using on-chip BRAMs. The buffer operates as a First-In–First-Out (FIFO) queue where new vertical strips are enqueued at one end while the oldest is simultaneously dequeued from the other. This structure enables uninterrupted streaming, as new rows seamlessly replace obsolete ones. The buffer consists of $W_{\text{max}}$ memory words, each of width $C = (K_{\text{max}} - 1) \times d$ bits, where $W_{\text{max}}$/$K_{max}$ denotes the maximum slice width/window dimension supported by the design and $d$ represents the bit-width of each data element. Each memory word corresponds to one vertical strip. To support simultaneous enqueue and dequeue operations each cycle, the circular buffer employs \emph{dual-ported BRAMs} with independent read and write ports.
+The overlap SRAM is organized as a circular array of $W_{\text{max}}$ words, each of width $C = (K_{\text{max}} - 1) \times d$ bits, where $W_{\text{max}}$ and $K_{\text{max}}$ are the maximum slice width and window size supported by the synthesized tier and $d$ is the element width. Word $j$ corresponds to column $j \bmod I_c$. Each steady-state cycle reads the word of the current column and writes it back with an updated context, so the array is implemented with simple-dual-port banks that provide one read port and one write port. By Equations~\eqref{eq:whyb}--\eqref{eq:nhyb}, the word width, the number of banks, and the number of ports of this array are independent of $P$.
 
-The memory operation proceeds in two phases: the \emph{initial fill phase} and the \emph{steady-state phase}. During the \textbf{initial fill phase}, the CPU streams the first $(K-1) \times I_c$ elements of the input tensor as vertical strips of height $(K-1)$. These strips collectively establish the full vertical context required for the first valid window formation. For a given column $j$, the incoming vector $[r_1, r_2, \ldots, r_{K-1}]$—where each $r_i$ represents one data element (of width $d$) from successive rows of that column—is written directly into the BRAM word corresponding to that column position. In this phase, the design intentionally does \textbf{not} use the full streaming bandwidth $P$, as only $(K-1)$ rows per column are needed to populate the vertical context. No concatenation or shifting occurs; the purpose is purely to initialize the buffer. A counter $C_r$ tracks the current row index and is incremented after every $I_c$ transfers, marking the end of a horizontal sweep. By the end of this phase, the buffer holds $(K-1)$ rows across all columns, forming the initial vertical context of size $(K-1) \times I_c$.
+Operation proceeds in two phases, \textsc{Fill} and \textsc{Steady}, distinguished by a row counter $C_r$ that records the number of completed horizontal sweeps of $I_c$ columns. Let $x(r, c)$ denote the element in row $r$ and column $c$, with rows and columns indexed from zero.
 
-Once the first $(K-1)$ rows have been streamed ($C_r > K-1$), the memory module transitions into the lateral streaming phase, which is also the \textbf{steady-state phase}. In this mode, the CPU begins transmitting full $P$-sized vertical strips per cycle. For each new strip, the buffer first dequeues a $(K-1)$-element context vector from the memory location corresponding to the current column position. The dequeued vector is concatenated with the incoming strip to form a \emph{aggregate vector} of length $(K-1 + P)$. Before concatenation, the new strip is left-shifted by $(K-1)$ positions to make room for the deque-ed vector. The aggregate vector is then forwarded to the combiner unit, where it is disaggregated. The aggregate vector is enqueued to the memory. Before enqueuing, it is right-shifted to retain only the most recent $(K-1)$ elements, which form the updated vertical context for that column. This dequeue–concatenate-enqueue sequence repeats cyclically for every column. When the buffer pointers reach the end of the slice, they wrap around, ensuring continuous circular operation without stalls.
+\paragraph{\textsc{Fill}.}
+During \textsc{Fill}, the ingress delivers one element per column per cycle, that is, a vertical strip of height one, and the tier performs $K-1$ horizontal sweeps over rows $0, \ldots, K-2$. On sweep $C_r$, the element $x(C_r, c)$ arriving for column $c$ is shifted into word $c$, which thereby accumulates the elements of that column received so far. No aggregate vector is emitted, and the egress delivers no windows. After $(K-1) \cdot I_c$ elements have been written, $C_r = K-1$, word $c$ holds $[x(0,c), \ldots, x(K-2,c)]$, and the tier enters \textsc{Steady}.
 
-To illustrate, consider a kernel size $K = 3$ ($K - 1 = 2$) and $P = 3$. During the initial fill phase, the CPU streams $2 \times I_c$ elements, storing them as two-element vertical contexts for each column: $[r_1, r_2]$. In the steady-state phase, it begins sending new three-element strips such as $[r_3, r_4, r_5]$. For a given column $j$, the stored context $[r_1, r_2]$ is concatenated with the new strip to form $[r_1, r_2, r_3, r_4, r_5]$. After processing, only $[r_4, r_5]$—the last two elements—are retained in the buffer. This ensures that the memory always maintains an up-to-date vertical context for each column as new data arrives. 
+\paragraph{\textsc{Steady}.}
+In \textsc{Steady}, the ingress delivers a vertical strip of height $P$ per cycle. For the strip $s = [x(r,c), \ldots, x(r+P-1,c)]$ of column $c$, with $r \ge K-1$, the overlap SRAM reads word $c$, which holds the context $v = [x(r-(K-1),c), \ldots, x(r-1,c)]$, and concatenates $v$ with $s$ to form the aggregate vector
+\[
+A = v \parallel s = [x(r-(K-1),c), \ldots, x(r+P-1,c)]
+\]
+of $K-1+P$ elements. The vector $A$ is forwarded to the combiner. The word is then written back with the $K-1$ newest elements of $A$, $[x(r+P-(K-1),c), \ldots, x(r+P-1,c)]$, which form the vertical context for the next strip of column $c$. The column pointer advances by one each cycle and wraps to zero at the end of each sweep, so the array is traversed cyclically without stalls.
 
-\subsection{Combiner Unit}
-This section now shifts focus from the memory module to the \textit{Combiner Unit}, which constructs disaggregated column vectors from the aggregated column vector streamed by the memory module. Architecturally, the Combiner Unit adopts a tree-like hierarchical organization composed of multiple levels of \textit{Shift-and-OR} (SHOR) blocks. Each SHOR block performs controlled logical-shift and bitwise-OR operations to merge input vectors, progressively assembling the final columns required for window formation. The depth of the tree corresponds to the maximum supported window dimension, denoted as $K_{\text{max}}$.
+For example, let $K = 3$ and $P = 3$. \textsc{Fill} stores $[x(0,c), x(1,c)]$ in word $c$. The first \textsc{Steady} strip of column $c$, $[x(2,c), x(3,c), x(4,c)]$, yields $A = [x(0,c), \ldots, x(4,c)]$, and the write-back retains $[x(3,c), x(4,c)]$.
 
-At level $j$ of the tree, multiple SHOR blocks operate in parallel. A SHOR block at index $i$ receives two input vectors from level $(j-1)$—specifically from blocks $i$ and $i+1$. With each successive level, the number of SHOR blocks decreases, eventually reaching $P_{\text{max}}$, which represents the maximum runtime parallelism supported by the architecture. Each SHOR block consists of a \textit{shift unit}, an \textit{OR unit}, and a \textit{2:1 multiplexer}. Functionally, the block either concatenates its two input vectors through the shift-and-OR operation or forwards the left input unchanged to the next level, depending on control bits determined by the 8-bit kernel register.
+From $A$, the combiner produces $P$ column vectors $A[i..i+K-1]$ for $i = 0, \ldots, P-1$, whose top rows are $r-(K-1)+i$. These vectors lie within the slice if and only if $r + P \le H$. After $K$ consecutive \textsc{Steady} cycles ending at column $c$, the shift-register stage holds the $K$ column vectors of columns $c-(K-1), \ldots, c$ and emits the $P$ windows whose top-left corners are $(r-(K-1)+i,\, c-(K-1))$. The first $K-1$ columns of each sweep fill this stage and produce no windows.
 
-The concatenation process operates as follows: the left input vector is bitwise OR-ed with a shifted version of the right input vector, where the shift offset equals the element width $d$ (for example, $d=8$ for 8-bit data). Figure~\ref{fig:shortree2} illustrates the internal architecture of the Combiner Unit, showing how the shift and OR stages are organized hierarchically. Consider an aggregated vector of five elements, $[1, 5, 9, 13, 17]$. This vector is processed through a three-level Combiner tree to generate three disaggregated columns, each of length three. These columns correspond to spatially adjacent regions that form $3\times3$ windows. In the first level, each SHOR block merges neighboring input vectors (for instance, $[1,5]$, $[5,9]$, and $[9,13]$). At the second level, pairs of two-element vectors combine to form three-element vectors—e.g., $[1,5]$ and $[5,9]$ merge into $[1,5,9]$. This is achieved by extending the left vector to $X = [1,5,0]$, shifting the right vector by $d$ bits to $Y = [0,5,9]$, and then performing a bitwise OR between $X$ and $Y$. This operation preserves overlapping elements while correctly aligning new entries.
+\paragraph{Partial final strips.}
+The rows processed in \textsc{Steady} are rows $K-1, \ldots, H-1$. They form an integral number of strips of height $P$ if and only if
+\begin{equation}
+\label{eq:hmodp}
+\bigl(H - (K-1)\bigr) \bmod P = 0.
+\end{equation}
+If Equation~\eqref{eq:hmodp} does not hold, the final strip of each sweep contains $h = \bigl(H-(K-1)\bigr) \bmod P$ valid elements. The producer pads this strip with $P - h$ zero elements so that every \textsc{Steady} strip has height $P$. Windows that extend into the padded rows are discarded or excluded by the consumer. Padding is applied within a single slice; rows of the next slice or channel are never used to complete a strip, because doing so would combine elements of two independent slices in one window.
 
-Although the example focuses on a $3\times3$ window, the same Combiner structure scales naturally to larger kernels such as $5\times5$ or $7\times7$. Increasing the kernel size simply deepens the tree by adding additional SHOR levels, each employing the same shift-and-OR logic with updated control parameters. For instance, a $5\times5$ configuration requires four levels to produce five-element columns, while a $7\times7$ configuration extends to six levels. Each added level expands the receptive field by one element per direction without changing the underlying dataflow or control interface. This recursive and hierarchical organization makes the Combiner Unit inherently scalable. It can dynamically adapt to varying kernel sizes using a consistent architectural template. To ensure correct window alignment, the shift-and-OR operation is activated only up to the level corresponding to the active kernel size $K$; any remaining levels act as pass-through stages that forward zero-padded vectors until they reach the output stage. 
+\subsection{Combiner}
+\label{subsec:combiner}
+The combiner extracts the $P$ column vectors of length $K$ contained in each aggregate vector. It is organized as a network of \emph{shift-and-OR} (SHOR) cells arranged in levels. Each SHOR cell contains a shifter, a bitwise-OR unit, and a 2:1 multiplexer, and either concatenates two adjacent subvectors by shifting and OR-ing them or forwards its left input unchanged, as selected by control bits derived from the kernel register.
+
+A SHOR cell concatenates two vectors only when their overlapping $d$-bit lanes carry identical values. This condition holds for consecutive subvectors of the same aggregate vector. The left input is zero-extended, the right input is shifted by $d$ bits, and the two are combined by bitwise OR. Figure~\ref{fig:shortree2} shows the cell network, and Figure~\ref{fig:shortree} shows an example for $K=3$. For the aggregate vector $[1, 5, 9, 13, 17]$, the first level forms adjacent pairs such as $[1, 5]$ and $[5, 9]$, and the next level combines $[1, 5]$ with $[5, 9]$: the left input is extended to $[1, 5, 0]$, the right input is shifted by $d$ bits to $[0, 5, 9]$, and their OR yields $[1, 5, 9]$. The three outputs are $[1, 5, 9]$, $[5, 9, 13]$, and $[9, 13, 17]$.
+
+The same structure supports larger windows such as $5 \times 5$ and $7 \times 7$ by adding levels, each of which extends the column vectors by one element. For a run-time window size $K < K_{\text{max}}$, cells in levels beyond those required for $K$ forward their left input. The network has $P_{\text{max}}$ outputs, of which $P$ are used. The column vectors are held in shift registers that align $K$ consecutive columns, and these registers, together with the aggregate vector, constitute the transient state of the tier, which scales linearly with $P$.
 
 
 \begin{figure}
 \centering
  \includegraphics[scale=0.7]{figures/shorTree.eps}
-\caption{Internal architecture of the Combiner Unit, showing the tree-like hierarchy of Shift-and-OR (SHOR) blocks. Each level merges adjacent input vectors through controlled shift and OR operations.}    
+\caption{Shift-and-OR (SHOR) cell network of the combiner. Each cell concatenates adjacent subvectors of the aggregate vector by a $d$-bit shift and a bitwise OR, and the multiplexers select between concatenation and pass-through according to the kernel register.}
 \label{fig:shortree2}
 \end{figure}
 
 \begin{figure}
 \centering
  \includegraphics[scale=0.6]{figures/shor_tree_example.eps}
-\caption{Example illustrating the operation of the Combiner Unit. An aggregated vector of five elements is processed through a three-level SHOR tree to generate three disaggregated column tensors, each corresponding to a $3\times3$ computation window.}    
+\caption{Combiner example for $K=3$. The aggregate vector $[1, 5, 9, 13, 17]$ is decomposed into the column vectors $[1, 5, 9]$, $[5, 9, 13]$, and $[9, 13, 17]$ of three vertically stacked windows.}
 \label{fig:shortree}
 \end{figure}
+
+\begin{figure}
+\centering
+ \includegraphics[scale=0.7]{figures/host.eps}
+\caption{Strip formation for slices A, B, and C of a tensor with $W=H=5$. Each slice is transposed so that the elements of one column are contiguous, and transposed slices are packed into a staging buffer from which strips are read in sweep order. Strips are not completed with rows of an adjacent slice; a partial final strip is zero-padded.}
+\label{fig:hostinterface}
+\end{figure}
+
+\begin{listing}[t]
+\centering
+
+\begin{minipage}{0.47\columnwidth}
+\begin{lstlisting}[style=aiecode]
+const int W = 5, H = 5, K = 3, P = 2;
+uint8_t pad_buf[H + P][W];   // zero-initialized
+
+// Transpose HxW -> WxH
+void transpose(const uint8_t in[H][W],
+               uint8_t out[W][H + P]) {
+    for (int r = 0; r < H; r++)
+        for (int c = 0; c < W; c++)
+            out[c][r] = in[r][c];
+}
+
+// Zero-pad rows [H, H+P) of every column
+void zero_pad(uint8_t T[W][H + P]) {
+    for (int c = 0; c < W; c++)
+        for (int r = H; r < H + P; r++)
+            T[c][r] = 0;
+}
+\end{lstlisting}
+\end{minipage}
+\hfill
+\begin{minipage}{0.47\columnwidth}
+\begin{lstlisting}[style=aiecode]
+// Emit one slice to the strip-ingress interface
+void feed_slice(const uint8_t T[W][H + P]) {
+    for (int r = 0; r < K - 1; r++)        // FILL
+        for (int c = 0; c < W; c++)
+            put_strip(&T[c][r], 1);
+    for (int r = K - 1; r < H; r += P) {   // STEADY
+        for (int c = 0; c < W; c++)
+            put_strip(&T[c][r], P); // zero-padded
+    }                               // if r + P > H
+}
+
+void feed(uint8_t slice[D][H][W]) {
+    uint8_t T[W][H + P];
+    for (int s = 0; s < D; s++) {
+        transpose(slice[s], T);
+        zero_pad(T);
+        feed_slice(T);
+    }
+}
+\end{lstlisting}
+\end{minipage}
+
+\caption{Strip formation and the \textsc{Fill}--\textsc{Steady} feed schedule for the strip-ingress interface. Each slice is transposed and zero-padded independently, so that a partial final \textsc{Steady} strip, which occurs when $(H-(K-1)) \bmod P \neq 0$, is completed with zeros rather than with rows of the next slice.}
+\label{listing:host_pack}
+\end{listing}
+
+
+
+\subsection{Strip Formation at the Ingress}
+\label{subsec:host_interface}
+The strip-ingress interface expects vertical strips, whereas slices typically reside in row-major order in memory. The producer therefore transposes each slice so that the $H$ elements of a column are contiguous, and then issues strips in sweep order: $K-1$ sweeps of height-one strips for \textsc{Fill}, followed by \textsc{Steady} sweeps of strips of height $P$. Figure~\ref{fig:hostinterface} shows the transposition and packing of three slices A, B, and C of size $5 \times 5$. Listing~\ref{listing:host_pack} gives the corresponding schedule. Each slice is transposed into a buffer with $P$ additional zero-initialized rows, so the final \textsc{Steady} strip of a slice for which Equation~\eqref{eq:hmodp} does not hold reads zeros beyond row $H-1$. For the example $H=5$, $K=3$, and $P=2$, $(H-(K-1)) \bmod P = 0$, and no padding is read; for $H=5$, $K=3$, and $P=3$, the single \textsc{Steady} strip contains rows $2$--$4$ followed by one zero element. Because each slice is padded independently, slices are never interleaved, and the staging buffer holds one transposed slice at a time.
