@@ -1,0 +1,118 @@
+\documentclass[tikz,border=6pt]{standalone}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{amsmath}
+\usetikzlibrary{arrows.meta,positioning,fit,calc,patterns,decorations.pathreplacing}
+
+\definecolor{coreBg}{RGB}{248,250,252}
+\definecolor{coreBorder}{RGB}{71,85,105}
+\definecolor{stageBorder}{RGB}{148,163,184}
+\definecolor{stockFill}{RGB}{241,245,249}
+\definecolor{wbBg}{RGB}{255,247,237}
+\definecolor{wbBorder}{RGB}{217,119,6}
+\definecolor{wbBox}{RGB}{254,235,200}
+\definecolor{feedCol}{RGB}{194,65,12}
+\definecolor{drainCol}{RGB}{15,118,110}
+\definecolor{drainFill}{RGB}{204,251,241}
+\definecolor{ctrlCol}{RGB}{71,85,105}
+
+\begin{document}
+\begin{tikzpicture}[
+  font=\sffamily,
+  >=Stealth,
+  lane/.style={draw=stageBorder, fill=coreBg, line width=0.5pt},
+  ev/.style={draw=coreBorder, fill=stockFill, rounded corners=1.5pt, align=center, inner sep=2pt, font=\sffamily\scriptsize, minimum height=0.52cm},
+  win/.style={draw=wbBorder, fill=wbBox, rounded corners=1.5pt, align=center, inner sep=2pt, font=\sffamily\scriptsize, minimum height=0.52cm},
+  cpu/.style={draw=coreBorder, fill=stockFill, align=center, inner sep=1pt, font=\sffamily\tiny, minimum height=0.46cm},
+  beat/.style={draw=feedCol, fill=wbBox, align=center, inner sep=1pt, font=\sffamily\tiny, minimum height=0.46cm},
+  scal/.style={draw=drainCol, fill=drainFill, align=center, inner sep=1pt, font=\sffamily\tiny, minimum height=0.42cm},
+  vec/.style={draw=drainCol, fill=drainCol!75, text=white, align=center, inner sep=1pt, font=\sffamily\tiny, minimum height=0.42cm},
+  tname/.style={anchor=east, align=right, font=\sffamily\scriptsize\bfseries, text=coreBorder},
+  note/.style={font=\sffamily\tiny, align=center, inner sep=1.5pt},
+]
+
+% lane geometry
+\def\xL{3.55}   % lane left
+\def\xR{17.9}   % lane right
+\def\tcfg{4.05}
+\def\tstart{5.55}
+\def\tend{15.75}
+
+% ---------- lanes ----------
+\draw[lane] (\xL,6.75) rectangle (\xR,7.75);   % Track 1
+\draw[lane] (\xL,5.55) rectangle (\xR,6.55);   % Track 2
+\draw[lane] (\xL,3.95) rectangle (\xR,5.35);   % Track 3
+\draw[lane] (\xL,1.75) rectangle (\xR,3.75);   % Track 4
+
+\node[tname] at (\xL-0.15,7.25) {Piccolo Pipeline\\[-1pt](S1--S3)};
+\node[tname] at (\xL-0.15,6.05) {L1 D-Cache Port\\[-1pt](shared)};
+\node[tname] at (\xL-0.15,4.65) {Window Buffer\\[-1pt](\texttt{mkLine} + \texttt{mkMerge})};
+\node[tname] at (\xL-0.15,2.75) {Drain Path};
+
+% ---------- Track 1: Piccolo pipeline ----------
+\node[win, minimum width=1.15cm] (cfg) at (\tcfg,7.25) {\texttt{win.cfg}};
+\node[win, minimum width=1.25cm] (start) at (\tstart,7.25) {\texttt{win.start}};
+\node[note, text=feedCol, anchor=south] at ($(start.north)+(0,0.20)$) {retires immediately};
+\node[ev, minimum width=1.25cm] at (7.35,7.25) {scalar ALU};
+\node[win, minimum width=1.15cm] at (8.75,7.25) {\texttt{win.get}};
+\node[ev, minimum width=1.25cm] at (10.15,7.25) {scalar ALU};
+\node[win, minimum width=1.15cm] at (11.55,7.25) {\texttt{win.get}};
+\node[ev, minimum width=1.05cm] at (12.85,7.25) {CPU \texttt{LD}};
+\node[win, minimum width=1.15cm] at (14.15,7.25) {\texttt{win.get}};
+\node[win, minimum width=1.15cm] at (16.65,7.25) {\texttt{win.stat}};
+\node[note, text=ctrlCol, anchor=west, align=left] at (6.35,7.25) {};
+
+% ---------- Track 2: shared D-cache port ----------
+\foreach \x in {6.35,7.05,8.45,9.15,10.55,11.25,12.65} {
+  \node[beat, minimum width=0.62cm] at (\x,6.05) {64\,b};
+}
+\node[cpu, minimum width=0.62cm] at (7.75,6.05) {LD};
+\node[cpu, minimum width=0.62cm] at (9.85,6.05) {ST};
+\node[cpu, minimum width=0.62cm] at (11.95,6.05) {LD};
+\node[cpu, minimum width=0.62cm] at (13.35,6.05) {ST};
+% throttled feed after winQ fills: beats arrive less often
+\foreach \x in {14.15,15.15} {
+  \node[beat, minimum width=0.52cm] at (\x,6.05) {64\,b};
+}
+\node[note, text=ctrlCol, anchor=west, align=left] at (15.65,6.05) {time-\\[-2pt]multiplexed};
+
+% ---------- Track 3: window buffer ----------
+\draw[draw=wbBorder, fill=wbBox, rounded corners=1.5pt, line width=0.7pt] (6.15,4.62) rectangle (15.45,5.20);
+\node[font=\sffamily\scriptsize, text=feedCol] at (9.6,4.91) {autonomous streaming and window formation};
+% backpressure: hatched tail of the streaming bar
+\draw[draw=feedCol, dashed, line width=0.7pt] (12.55,4.02) -- (12.55,5.28);
+\draw[pattern=north east lines, pattern color=feedCol!60, draw=wbBorder, rounded corners=1.5pt, line width=0.7pt] (12.55,4.62) rectangle (15.45,5.20);
+\node[note, text=feedCol, anchor=north] at (9.35,4.56) {streaming overlaps draining};
+\node[note, text=feedCol, anchor=north, align=center] at (14.0,4.56) {\texttt{winQ} (16-entry) full:\\[-2pt]backpressure throttles the feed};
+
+% ---------- Track 4: drain path ----------
+\node[anchor=east, font=\sffamily\tiny\bfseries, text=drainCol, align=right] at (5.55,3.25) {scalar\\[-2pt]mode};
+\node[anchor=east, font=\sffamily\tiny\bfseries, text=drainCol, align=right] at (5.55,2.25) {vector\\[-2pt]mode};
+\foreach \x in {7.15,7.75,8.35,8.95,9.55,10.15,10.75,11.35,11.95,12.55,13.15,13.75,14.35,14.95} {
+  \node[scal, minimum width=0.50cm] at (\x,3.25) {\texttt{get}};
+}
+\node[note, text=drainCol, anchor=west, align=left] at (15.35,3.25) {32\,b \texttt{win.get} pops,\\[-2pt]concurrent with streaming};
+\foreach \x in {7.25,8.15,9.05,9.95,10.85,11.75,12.65,13.55,14.45} {
+  \node[vec, minimum width=0.78cm] at (\x,2.25) {$P$ wins};
+}
+\node[note, text=drainCol, anchor=west, align=left] at (15.05,2.25) {one $P$-window beat\\[-2pt]per cycle to custom FU};
+
+% ---------- time axis ----------
+\draw[->, line width=0.8pt, draw=ctrlCol] (\xL,1.35) -- (\xR+0.25,1.35);
+\node[anchor=west, font=\sffamily\scriptsize, text=ctrlCol] at (\xR+0.28,1.35) {time};
+\draw[draw=stageBorder, dashed] (\tstart,1.35) -- (\tstart,6.75);
+\draw[draw=stageBorder, dashed] (\tend,1.35) -- (\tend,6.55);
+\node[note, text=ctrlCol, below=1pt] at (\tstart,1.35) {\texttt{win.start} retires; beat fetching continues in the background};
+\node[note, text=ctrlCol, below=1pt] at (\tend,1.35) {stream complete};
+
+% legend
+\node[anchor=west, font=\sffamily\tiny, text=ctrlCol] at (\xL,0.55) {%
+  \tikz[baseline=-0.5ex]\draw[feedCol, fill=wbBox] (0,0) rectangle (0.32,0.20); window-buffer 64\,b beat \quad
+  \tikz[baseline=-0.5ex]\draw[coreBorder, fill=stockFill] (0,0) rectangle (0.32,0.20); CPU load/store \quad
+  \tikz[baseline=-0.5ex]\draw[wbBorder, fill=wbBox, rounded corners=1pt] (0,0) rectangle (0.32,0.20); window-buffer instruction \quad
+  \tikz[baseline=-0.5ex]\draw[drainCol, fill=drainFill] (0,0) rectangle (0.32,0.20); scalar drain \quad
+  \tikz[baseline=-0.5ex]\draw[drainCol, fill=drainCol!75] (0,0) rectangle (0.32,0.20); vector drain%
+};
+
+\end{tikzpicture}
+\end{document}
