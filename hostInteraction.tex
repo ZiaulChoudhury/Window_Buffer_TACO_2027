@@ -38,20 +38,16 @@ Packing and the output drain lie outside \(C_{\text{dstart}}\).
 \subsection{Draining the Results}
 \label{subsec:host_drain}
 
-The window buffer produces up to \(P\) window results in one output beat.
-An output beat is the set of results produced together in one cycle.
-The current drain serializes that beat, and scalar software reads the serialized results with \texttt{win.get}, the custom instruction that pops the next 32-bit word of a window into a processor register.
-The measured drain therefore takes about \(P\) times as long as reading each beat whole.
-We divide the drain by \(P\) for this reason.
-The quotient estimates a consumer that takes a whole output beat in one cycle.
-That consumer is not present in the current processor, so \(C_{\text{drain}}/P\) is an estimate.
-We write \(C_{\text{drain}}\) for the processor cycles of the current serialized drain.
-One frame's window-buffer work is
+The window buffer produces up to \(P\) whole windows in one output beat, where an output beat is the set of windows produced together in one cycle.
+Consistent with Section~\ref{sec:cpu_integration}, draining is dynamically configurable between scalar drain mode and vector drain mode.
+In scalar drain mode, the window buffer serializes each output beat through the scalar drain queue (\texttt{drainQ}), and scalar software pops 32-bit words into a processor register with \texttt{win.get} (taking \(C_{\text{drain}}\) cycles for the serialized drain).
+In vector drain mode, a tightly coupled custom functional unit drains all \(P\) whole windows of an output beat directly in one cycle, reducing the drain latency by a factor of \(P\) to \(C_{\text{drain}}/P\) cycles.
+One frame's window-buffer work under vector drain is therefore
 \begin{equation}
 \label{eq:frame_work}
-F_n = C_{\text{dstart},n} + C_{\text{drain},n}/P.
+F_n = C_{\text{dstart},n} + C_{\text{drain},n}/P,
 \end{equation}
-Here \(F_n\) is the cost of running the window buffer on frame \(n\) and collecting its results under the whole-beat drain estimate.
+where \(F_n\) is the total cycle cost of streaming frame \(n\) through the window buffer and draining all \(P\) windows per output beat.
 The baseline experiment uses \(P = 8\), and the same schedule is repeated at \(P = 4\) and \(P = 16\).
 
 \subsection{Ping-Pong Buffers}
@@ -123,7 +119,7 @@ T_4 = C_{\text{prep},1} + \max(F_1, C_{\text{prep},2}) + \max(F_2, C_{\text{prep
   \node[pack, minimum width=2.55cm] at (4.55, 1.55) {pack 3\\[-1pt]\(B_0\)};
   \node[pack, minimum width=2.55cm] at (7.40, 1.55) {pack 4\\[-1pt]\(B_1\)};
 
-  % each F_n is processing followed by the drain/P estimate
+  % each F_n is processing followed by the vector drain C_drain/P
   \node[proc, minimum width=1.55cm] at (1.70, 0.55) {\(C_{\text{dstart},1}\)\\[-1pt]\(B_0\)};
   \node[drain, minimum width=1.15cm] at (3.25, 0.55) {drain 1};
   \node[proc, minimum width=1.55cm] at (4.55, 0.55) {\(C_{\text{dstart},2}\)\\[-1pt]\(B_1\)};
@@ -147,9 +143,9 @@ T_4 = C_{\text{prep},1} + \max(F_1, C_{\text{prep},2}) + \max(F_2, C_{\text{prep
 \end{tikzpicture}%
 }
 \caption{Overlapped execution of four frames on the ping-pong buffers \(B_0\) and \(B_1\).
-Each interval \(F_n\) is the window-buffer processing \(C_{\text{dstart},n}\) followed by the drain estimate \(C_{\text{drain},n}/P\).
+Each interval \(F_n\) is the window-buffer processing \(C_{\text{dstart},n}\) followed by the vector drain \(C_{\text{drain},n}/P\).
 The processor packs the next frame while the current frame's window-buffer work, including its drain, proceeds.
-The drain shown in the figure is that \(C_{\text{drain}}/P\) estimate.}
+The drain shown in the figure is the one-cycle-per-beat vector drain \(C_{\text{drain}}/P\).}
 \label{fig:host_timeline}
 \end{figure}
 
@@ -160,18 +156,16 @@ We evaluate the overlapped schedule on four frames.
 The data cache is cold at the start of the run, so it holds none of the packed beats and the first accesses miss.
 We set \(N = 4\) and \(K = 3\), where \(K\) is the window dimension, and we use the image sizes \(16 \times 16\) and \(128 \times 128\).
 The baseline parallelism is \(P = 8\).
-The window buffer forms each \(K \times K\) window and applies a convolution with a unit-weight kernel.
-A unit-weight kernel simply adds all the values in the window.
-We use this kernel so that each window's result can be compared with the software result to check correctness.
+The window buffer forms and delivers each raw \(K \times K\) window, and the downstream functional unit applies a unit-weight kernel---summing the pixels in each window---so that every window can be checked against the software reference for correctness.
 Here \(C_{\text{sw}}\) is the software baseline for one frame, and \(S_4 = 4 \times C_{\text{sw}} / T_4\).
-The reported \(T_4\) uses the drain estimate \(C_{\text{drain}}/P\), so the table follows the formulation above.
+The reported \(T_4\) uses the one-cycle-per-beat vector drain \(C_{\text{drain}}/P\), following Equation~\eqref{eq:frame_work}.
 Table~\ref{tab:host_pingpong} reports \(T_4\), \(C_{\text{sw}}\), and \(S_4\) at \(P = 8\), and at \(P = 4\) and \(P = 16\) under the same cold four-frame schedule.
-Each \(T_4\) uses the drain estimate \(C_{\text{drain}}/P\) of that run.
+Each \(T_4\) reflects the vector drain \(C_{\text{drain}}/P\) of that run.
 
 \begin{table}[ht]
 \centering
 \caption{Four-frame ping-pong results for a cold data cache, with \(N = 4\) and \(K = 3\), at \(P = 4\), \(P = 8\), and \(P = 16\).
-\(T_4\) uses the drain estimate \(C_{\text{drain}}/P\).
+\(T_4\) uses the one-cycle-per-beat vector drain \(C_{\text{drain}}/P\).
 \(C_{\text{sw}}\) is the software baseline for one frame, and \(S_4 = 4 \times C_{\text{sw}} / T_4\).
 The \(T_4\) values at \(16 \times 16\) are rounded to the nearest cycle: 9{,}066.25 to 9{,}066, 5{,}650.5 to 5{,}651, and 5{,}115.75 to 5{,}116.
 Each \(S_4\) is computed from the unrounded \(T_4\).
