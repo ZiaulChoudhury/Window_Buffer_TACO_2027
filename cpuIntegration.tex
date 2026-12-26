@@ -98,7 +98,7 @@ From this position it reads packed input directly from the data cache, and the p
 
 \begin{figure}[t]
 \centering
-\includegraphics[width=\linewidth]{figures/piccolo_datapath_wb.eps}
+\includegraphics[width=0.7\linewidth]{figures/piccolo_datapath_wb.eps}
 \caption{Piccolo \texttt{RV32ACIMU} datapath with the window buffer in Stage~2, next to the L1 data cache. The input feed path, shown in orange, streams 64-bit beats from the data cache through a four-entry beat buffer into the window buffer. The output drain paths, shown in teal, are dynamically configurable: scalar drain returns 32-bit words of a raw window from the scalar drain queue (\texttt{drainQ}) to \texttt{rd} through \texttt{win.get}, and vector drain delivers all \(P\) whole windows of an output beat to a tightly coupled custom functional unit in one cycle.}
 \label{fig:piccolo_datapath_wb}
 \end{figure}
