@@ -1,80 +1,112 @@
- \begin{figure*}
+\section{Window Buffer Main Idea}
+\label{sec:overview}
+
+Two-dimensional sliding-window kernels, such as convolutions, stencils, and morphological and edge filters, compute each output from a $K \times K$ neighbourhood of a two-dimensional input array, which we call a \emph{slice}. Consecutive windows overlap: two windows that are adjacent vertically share $K-1$ rows, and two windows that are adjacent horizontally share $K-1$ columns. On a general-purpose CPU, a scalar or vectorized implementation therefore reads the same input elements from the L1 data cache, or from lower levels of the memory hierarchy, once for every window that contains them. Software can instead keep the overlap in an explicit buffer, but it must then execute, for every window, the address arithmetic that locates the $K^2$ elements of that window. In either case, the cost of forming windows grows with the overlap, and that cost is paid by the core.
+
+The \emph{window buffer} proposed in this paper removes this cost from the core. It is a small storage structure placed beside the L1 data cache that receives each input element once, retains only the elements that later windows will reuse, and delivers complete $K \times K$ windows to the core datapath. We call the number of windows that the window buffer delivers per cycle its \emph{parallelism} $P$, and we write $d$ for the width of one input element in bits and $I_c$ for the width of the slice in elements. The window buffer performs no kernel-specific arithmetic, so the same structure serves every sliding-window kernel. Its central design choice is the order in which it traverses the slice, because that order determines how much data must be retained to exploit the overlap, and how that data is organized in on-chip memory.
+
+\subsection{Hybrid Column--Row Traversal}
+\label{subsec:hybrid_traversal}
+
+Figure~\ref{fig:steaming_schemes} compares three orders in which the slice can be traversed. The order decides how much data the buffer must keep so that later windows can reuse it.
+
+\begin{figure}[H]
 \centering
- \includegraphics[scale=0.7]{figures/column_row_major.eps}
-\caption{Part (a) and (b) compare traditional row-major and column-major streaming approaches with the proposed hybrid scheme. In conventional methods, \(P\) elements are streamed per cycle in either horizontal or vertical strips, necessitating buffering of entire rows or columns for window overlap. In contrast, the hybrid scheme streams data as column strips with horizontal sweeps, allowing only the minimal overlapping region required for window generation to be buffered. Part (c) provides a cycle-by-cycle example with \(K=3\) and \(P=2\), demonstrating how the hybrid approach achieves the same parallel window throughput as row-major streaming, but with narrower buffer regions. The highlighted green regions show the buffered data.} 
+\includegraphics[width=\textwidth]{figures/sec21_traversal.eps}
+\caption{Data retained by the three traversal orders, and how that data is stored, for $K=3$ and $P=2$. In part~(a), a row-major traversal keeps $K-1$ complete rows, because those rows are still needed by the windows further to the right. In part~(b), a column-major traversal keeps $K-1$ complete columns, because those columns are still needed by the windows further below. In part~(c), the hybrid column--row traversal keeps only the $K-1$ overlapping elements of each column, and the earlier rows of that column are discarded. Green marks retained data, orange marks the strip delivered in the current cycle, and gray marks data that is no longer needed. The drawings on the right show how the retained data of each order is stored. Row-major stores it in $K-1$ separate row buffers, with $P$ elements side by side. Column-major stores it in $K-1$ separate column buffers, with $P$ elements side by side. Hybrid stores it in one memory, with the $K-1$ elements of one column together.}
 \label{fig:steaming_schemes}
-\end{figure*}
+\end{figure}
 
-\section{Main Idea}
-A spatial accelerator processes $K \times K$ windows over 2D slices of a tensor while receiving $P$ elements per cycle from off-chip memory. Efficient generation of $P$ computation windows per cycle under this bandwidth constraint critically depends on the streaming and buffering strategy employed inside the accelerator. Traditional schemes use either row-major or column-major streaming. Row-major streams horizontal strips of $P$ elements across multiple columns per cycle, while column-major streams vertical strips of $P$ elements across multiple rows. Both approaches require buffering $K-1$ full rows or columns with a buffer word width of $P \times d$ bits, where $d$ is the bit-width of a tensor element, because the previous $K-1$ neighbouring rows or columns must be retained to complete each $K \times K$ window as new elements arrive. These wide, shallow buffers lead to poor BRAM packing and high on-chip memory consumption, especially as $P$ grows large.
 
-To address this, we propose a hybrid column--row traversal scheme. It fetches $P$-wide column strips but does so in horizontal sweeps across the slice. Unlike conventional methods that buffer the entire $P$-wide strip, the hybrid approach stores only the small vertical overlap required between consecutive windows. This makes the buffers much narrower, significantly improving BRAM packing and reducing memory cost. At the same time, throughput remains unaffected, as non-overlapping data is streamed directly from off-chip memory and immediately consumed by processing elements.
+A \emph{row-major traversal} moves from left to right along a row and then moves down to the next row. In each cycle, it delivers a horizontal strip of $P$ adjacent elements. Each window formed from this strip also needs the $K-1$ rows above it. The windows further to the right on the same row need those same $K-1$ rows. The traversal forms those windows before it moves down. While it is crossing the slice, no part of those $K-1$ rows can be discarded. The buffer must therefore keep $K-1$ complete rows.
 
-A key aspect of the approach is the way windows are generated spatially. In every cycle, the accelerator produces $P$ windows in parallel that are vertically aligned in the $Y$ direction, forming a parallel bunch of windows. As the traversal continues, these vertical bunches are emitted one after another while moving horizontally in the $X$ direction, so the computation effectively sweeps across the slice from left to right. This idea---vertical stacks of windows being formed in parallel, and then advanced horizontally---captures how the hybrid scheme exploits both spatial directions simultaneously.
+A \emph{column-major traversal} moves down a column and then moves across to the next column. In each cycle, it delivers a vertical strip of $P$ elements. Each window formed from this strip also needs the $K-1$ columns to its left. The windows further down the same column need those same $K-1$ columns. The traversal forms those windows before it moves to the next column. The buffer must therefore keep $K-1$ complete columns.
 
-\subsection{Quantitative Analysis: Row-Major vs. Hybrid Approach}
+In both orders, the buffer reads $P$ elements of each retained row or column together in one cycle, so it stores those $P$ elements side by side as one buffer word of $P \cdot d$ bits. Each retained row or column is therefore held as a sequence of such words. As $P$ grows, each word grows wider, and each retained row or column is held in fewer words.
 
-To rigorously quantify the BRAM advantages of the hybrid scheme, we analyze how on-chip memories map onto FPGA BRAM primitives and explicitly compare our design to the row-major approach used by Stitt et al.~\cite{Stitt}.
+The \emph{hybrid column--row traversal} changes direction sooner. It delivers a vertical strip of $P$ elements from one column. It then moves right to the next column and delivers the vertical strip of the same $P$ rows. We call one such pass across the width a \emph{sweep}. After a sweep, the next sweep returns to the first column and delivers the next strip of $P$ rows of that column. This new strip lies directly below the strip delivered on the previous sweep.
 
-Modern FPGAs provide 18-Kb and 36-Kb BRAM blocks, each supporting several fixed width--depth configurations (e.g., 18-bit~$\times$~2048-deep or 72-bit~$\times$~512-deep). For any memory with width $W$ (bits per entry) and depth $D$ (number of entries), the synthesis tool selects the configuration that minimizes the number of BRAMs:
+When the traversal returns to a column, the new windows need only the $K-1$ elements directly above the new strip. These $K-1$ elements are the vertical overlap between the previous strip and the new strip. The elements above this overlap belong only to windows that have already been formed. No later window of this column needs them, so they can be discarded. The window buffer therefore stores only the overlap, that is, $K-1$ elements of each column.
+
+This overlap must be stored, because the traversal does not return to the column at once. After it leaves a column, it visits every other column of the slice before the next sweep brings it back. The $K-1$ overlap elements of that column must be kept during this interval.
+
+The $K-1$ columns to the left, which complete the $K \times K$ windows, are different. They are the columns visited just before the current column in the same sweep. They are held only while the current windows are formed. They do not need to be stored until a later sweep.
+
+Row-major and column-major order cannot keep only the overlap. In row-major order, the $K-1$ rows above are needed again by the windows to the right, and those windows are formed before the traversal moves down. In column-major order, the $K-1$ columns to the left are needed again by the windows below, and those windows are formed before the traversal moves across. In both orders, the overlap is needed again at every later position along the direction of motion. Keeping only a short piece of it would discard elements that later windows on the same row, or in the same column, still need. The hybrid order avoids this, because it leaves a column after one strip of $P$ rows. It returns to that column only when the next strip of the column is needed, and at that point only the $K-1$ overlapping elements are still required.
+
+In steady state, the hybrid traversal delivers $P$ vertically aligned windows per cycle and moves this group one column to the right in each cycle. It therefore has the same throughput as the row-major traversal. It stores one $(K-1)$-element overlap per column, rather than $K-1$ complete rows.
+
+\subsection{Storage Organization: Row-Major versus Hybrid Traversal}
+\label{subsec:storage_organization}
+
+The two traversals retain the same number of elements, but they organize them differently in on-chip memory. On-chip memory is built from fixed-capacity banks. Each bank supports a small set of width--depth configurations; a representative bank of 18 or 36~Kb, for example, can be organized as $18~\text{bits} \times 2048$, $36~\text{bits} \times 1024$, or $72~\text{bits} \times 512$. For a logical memory of word width $W$ bits and depth $D$ entries, the number of banks required is estimated as
 \begin{equation}
-N_{\text{BRAM}} = \min_{\text{mode}} \left\lceil \frac{W}{W_{\text{mode}}} \right\rceil \times \left\lceil \frac{D}{D_{\text{mode}}} \right\rceil
+N_{\text{bank}} = \min_{\text{mode}} \left\lceil \frac{W}{W_{\text{mode}}} \right\rceil \times \left\lceil \frac{D}{D_{\text{mode}}} \right\rceil,
+\label{eq:nbank}
 \end{equation}
-where $W_{\text{mode}}$ and $D_{\text{mode}}$ denote the word width and depth of each supported BRAM mode.
+where the minimum ranges over the width--depth configurations $(W_{\text{mode}}, D_{\text{mode}})$ that the bank supports. The first factor counts the banks placed side by side to obtain the required word width, and the second counts the banks cascaded to obtain the required depth. A memory whose words are wider than any configuration is split across several banks, and a memory that is shallower than the chosen configuration leaves part of each bank unused.
 
-\subsubsection{Row-Major Streaming (Stitt et al.)}
+\subsubsection{Row-Major Traversal}
 
-In the conventional row-major streaming approach \cite{stitt2018window}, the buffer must hold $(K-1)$ full rows to form overlapping $K \times K$ windows. Each row buffer has width
+In a row-major organization of the kind used by Stitt et al.~\cite{stitt2018window}, the buffer retains the $K-1$ preceding rows. Each row buffer has width
 \begin{equation}
 W_{\text{row}} = P \times d
 \end{equation}
 and depth
 \begin{equation}
-D_{\text{row}} = \frac{I_c}{P}
+D_{\text{row}} = \frac{I_c}{P},
 \end{equation}
-where $P$ is the number of pixels streamed per cycle, $d$ is the bit-width of each element, and $I_c$ is the tensor slice width. Since all $(K-1)$ rows must be stored independently, the total BRAM requirement becomes:
+where $I_c$ is assumed to be divisible by $P$. The $K-1$ rows are read concurrently, so they are held in separate buffers, and the bank count is
 \begin{equation}
-N_{\text{row}} = (K-1) \times \min_{\text{mode}} \left\lceil \frac{W_{\text{row}}}{W_{\text{mode}}} \right\rceil \times \left\lceil \frac{D_{\text{row}}}{D_{\text{mode}}} \right\rceil
+N_{\text{row}} = (K-1) \times \min_{\text{mode}} \left\lceil \frac{W_{\text{row}}}{W_{\text{mode}}} \right\rceil \times \left\lceil \frac{D_{\text{row}}}{D_{\text{mode}}} \right\rceil.
+\label{eq:nrow}
 \end{equation}
+As $P$ increases, $W_{\text{row}}$ grows and $D_{\text{row}}$ shrinks. Once $W_{\text{row}}$ exceeds the widest bank configuration, each row is split across several banks placed side by side, and once $D_{\text{row}}$ falls below the depth of the chosen configuration, most of the capacity of each of those banks is unused. The factor $K-1$ multiplies this cost. In addition, the $K-1$ rows are accessed concurrently, so the row buffers require $K-1$ read ports and $K-1$ write ports per cycle.
 
-\textbf{Critical observation:} The multiplicative factor $(K-1)$ appears outside the BRAM packing calculation. Additionally, because BRAMs are depth-rich but width-limited, the wide buffers of width $P \times d$ pack poorly into BRAM modes. This causes severe underutilization and scales linearly or worse with $P$.
+\subsubsection{Hybrid Column--Row Traversal}
 
-\subsubsection{Hybrid Column--Row Streaming (This Work)}
-
-The hybrid streaming scheme stores only the vertical overlap needed between successive windows rather than full rows. For each active $P$-wide column strip, it retains only the bottom $(K-1)$ elements while all other elements stream directly into the compute pipeline. This reduces the buffer width to
+The hybrid traversal retains one $(K-1)$-element context per column. Its retained state is a single memory with one word per column, of width
 \begin{equation}
 W_{\text{hyb}} = (K-1) \times d
+\label{eq:whyb}
 \end{equation}
-and increases the depth to
+and depth
 \begin{equation}
-D_{\text{hyb}} = I_c
+D_{\text{hyb}} = I_c.
 \end{equation}
-reflecting the full horizontal extent across which windows are generated. The BRAM usage is therefore:
+Each cycle accesses the word of one column, so the memory needs one read and one write per cycle and fits in banks with one read port and one write port. Its bank count is
 \begin{equation}
-N_{\text{hyb}} = \min_{\text{mode}} \left\lceil \frac{W_{\text{hyb}}}{W_{\text{mode}}} \right\rceil \times \left\lceil \frac{D_{\text{hyb}}}{D_{\text{mode}}} \right\rceil
+N_{\text{hyb}} = \min_{\text{mode}} \left\lceil \frac{W_{\text{hyb}}}{W_{\text{mode}}} \right\rceil \times \left\lceil \frac{D_{\text{hyb}}}{D_{\text{mode}}} \right\rceil.
+\label{eq:nhyb}
 \end{equation}
 
-\textbf{Two fundamental improvements follow directly from this formulation:}
-
+The two organizations hold the same amount of data. The row-major buffers store $(K-1) \cdot W_{\text{row}} \cdot D_{\text{row}} = (K-1) \cdot I_c \cdot d$ bits, and the hybrid memory stores $W_{\text{hyb}} \cdot D_{\text{hyb}} = (K-1) \cdot I_c \cdot d$ bits. The advantage of the hybrid organization is therefore not fewer stored bits, but fewer memory banks, fewer ports, and a better match between the shape of the memory and the shape of the banks:
 \begin{enumerate}
-\item \textbf{Decoupling of replication from parallelism:} The factor $(K-1)$ now appears inside the width term, not as a multiplier of separate buffers. This eliminates the multiplicative replication of line buffers required in row-major designs.
+\item \textbf{Storage independent of $P$.} Neither $W_{\text{hyb}}$ nor $D_{\text{hyb}}$ depends on $P$. The word width $(K-1) \cdot d$ is typically $16$--$64$ bits, and the depth $I_c$ is hundreds to thousands of entries, which matches the narrow, deep configurations of on-chip memory banks. Consequently, $N_{\text{hyb}}$ does not change with $P$, and one read port and one write port suffice for any $P$.
 
-\item \textbf{Superior BRAM packing:} The narrow-and-deep structure ($W_{\text{hyb}} = (K-1) \times d$ is typically $8$--$36$ bits wide, while $D_{\text{hyb}} = I_c$ can be $256$--$2048$ deep) matches BRAM organization far better than wide-shallow buffers. This yields significantly higher utilization and lower overall BRAM cost.
+\item \textbf{Larger windows widen one word.} The factor $K-1$ appears in the word width rather than as a multiplier over separately accessed row buffers. A larger window widens the word of a single memory instead of adding buffers and ports.
 \end{enumerate}
 
-\textbf{Scaling behavior (Key Claim):} For fixed kernel size $K$ and image width $I_c$, increasing parallelism $P$ increases $N_{\text{row}}$ approximately linearly or worse (due to BRAM granularity), whereas $N_{\text{hyb}}$ remains nearly constant (bounded by BRAM quantization). This is the core novelty: \textbf{decoupling memory from parallelism}. The savings increase with larger kernels or greater parallelism, as summarized in Table~\ref{tab:bram_comparison} for a few example scenarios.
+The independence of $P$ applies to the \emph{persistent} overlap state, that is, the on-chip memory that carries the $K-1$ rows of overlap from one strip of a column to the next. Forming the windows also requires \emph{transient} state: the stored context concatenated with the current strip, and the registers that align the columns of $K$ consecutive strips into $P$ windows. This state is held in flip-flops and grows linearly with $P$, but it holds $O((K+P)\,d)$ bits, which is small compared with the $(K-1) \cdot I_c \cdot d$ bits of persistent state.
 
-\begin{table}[!t]
+For fixed $K$, $d$, and $I_c$, increasing $P$ leaves $N_{\text{hyb}}$ unchanged, whereas $N_{\text{row}}$ grows once $P \cdot d$ exceeds the widest bank configuration or $I_c / P$ falls below the depth of the chosen configuration. Table~\ref{tab:bram_comparison} evaluates Equations~\eqref{eq:nrow} and~\eqref{eq:nhyb} for three cases, using the 18-Kb and 36-Kb bank configurations above.
+
+\begin{table}[H]
 \centering
-\caption{Comparison of Hybrid vs. Row-Major Streaming in BRAM Utilization}
+\caption{Estimated bank counts from Equations~\eqref{eq:nrow} and~\eqref{eq:nhyb} for row-major and hybrid overlap storage, using banks with configurations $18\text{b} \times 2\text{K}$, $36\text{b} \times 1\text{K}$, and $72\text{b} \times 512$. Each entry gives the selected configuration followed by the bank count in parentheses. Slice dimensions are listed as width $\times$ height, with $I_c$ equal to the width.}
 \label{tab:bram_comparison}
 \begin{tabular}{ccccc}
 \hline
-\textbf{Case} & \textbf{Image Size} & \textbf{$(K, P, d)$} & \textbf{Row-Major $N_{\text{row}}$} & \textbf{Hybrid $N_{\text{hyb}}$} \\
+\textbf{Case} & \textbf{Slice Size} & \textbf{$(K, P, d)$} & \textbf{Row-Major $N_{\text{row}}$} & \textbf{Hybrid $N_{\text{hyb}}$} \\
 \hline
-A & $256 \times 64$ & $(3,2,8)$ & $18\text{b} \times 2\text{K}$ (3) & $18\text{b} \times 2\text{K}$ (1) \\
-B & $2048 \times 512$ & $(3,8,8)$ & $72\text{b} \times 512$ (3) & $18\text{b} \times 2\text{K}$ (1) \\
-C & $1024 \times 1024$ & $(5,16,8)$ & $72\text{b} \times 512$ (10) & $36\text{b} \times 1\text{K}$ (1) \\
+A & $256 \times 64$ & $(3,2,8)$ & $18\text{b} \times 2\text{K}$ (2) & $18\text{b} \times 2\text{K}$ (1) \\
+B & $2048 \times 512$ & $(3,8,8)$ & $72\text{b} \times 512$ (2) & $18\text{b} \times 2\text{K}$ (1) \\
+C & $1024 \times 1024$ & $(5,16,8)$ & $72\text{b} \times 512$ (8) & $36\text{b} \times 1\text{K}$ (1) \\
 \hline
 \end{tabular}
 \end{table}
+
+\subsection{Benefit across Consumer Widths}
+\label{subsec:consumer_widths}
+
+The window buffer benefits the core in two ways, and their relative importance depends on how many elements the consuming datapath takes per cycle. On a scalar 32-bit core, a strip occupies one register word, for example four packed 8-bit elements, or a few words, so $P$ is small. At this width the bank-count gap between the two organizations is small: Case~A of Table~\ref{tab:bram_comparison}, at $P=2$, uses two banks for the row-major organization and one for the hybrid organization. The benefit is instead that the core no longer re-reads the $K-1$ overlap rows from the L1 data cache or from memory, and no longer executes the address arithmetic and window assembly for every window. As the consuming datapath widens, for example to a 64-bit or vector datapath that takes $P = 8$ or more elements per cycle, the row-major bank count grows with $P$, as Cases~B and~C show, whereas the hybrid window buffer keeps its persistent overlap state in a narrow, deep memory whose bank count does not depend on $P$. The same organization therefore remains inexpensive in on-chip memory beside the L1 data cache across this range of consumer widths. Section~\ref{sec:architecture} describes the microarchitecture that realizes this organization.
