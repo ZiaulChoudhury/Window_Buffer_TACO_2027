@@ -131,7 +131,7 @@ Second, to evaluate the dynamically configurable vector drain mode without intro
 Third, to isolate the window buffer's own benefit from the 9-lane vector arithmetic, we run a memory-fed vector functional unit baseline (\emph{Mem-Fed VecFU}) that uses the exact same experimental vector instructions but populates the 3$\times$3 vector register directly from memory with scalar loads and lane-insert instructions, bypassing the window buffer entirely.
 This experimental vector functional unit is used solely for kernel evaluation and is not part of the baseline window-buffer-enabled Piccolo RTL.
 
-\begin{table}[h!]
+\begin{table}[h!]\scriptsize
 \centering
 \caption{Speedup comparison on six 3$\times$3 2D vision kernels at 128$\times$128 (\(P = 8\)). Values greater than \(1.00\times\) indicate faster execution. \emph{Mem-Fed VecFU} feeds the experimental vector functional unit directly from memory without the window buffer. The \emph{WB + VecFU} column under speedup versus scalar \texttt{-O3} is drain-only. On the right, drain-only excludes the software packing of the input into 64-bit beats, and end-to-end includes that packing.}
 \label{tab:exp5_vision_kernels}
