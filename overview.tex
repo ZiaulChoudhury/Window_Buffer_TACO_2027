@@ -5,25 +5,29 @@
 \label{fig:steaming_schemes}
 \end{figure*}
 
-\section{Banked-SRAM 2D Window Reuse: Hybrid Column--Row Traversal}
+\section{Window Buffer Main Idea}
 \label{sec:overview}
 
-Two-dimensional sliding-window kernels---convolutions, stencils, and morphological and edge filters---evaluate each output from a $K \times K$ neighbourhood of a 2D slice. On a general-purpose CPU, consecutive windows overlap in $K-1$ rows, so a scalar or vectorized implementation repeatedly reloads the same input elements from the L1 data cache or from lower levels of the memory hierarchy. Alternatively, software can stage the overlap in an explicit buffer. Either way, the cost of window formation grows with the amount of overlap that must be re-read or retained, and the address arithmetic that locates the $K^2$ elements of each window is executed for every window.
+Two-dimensional sliding-window kernels, such as convolutions, stencils, and morphological and edge filters, compute each output from a $K \times K$ neighbourhood of a two-dimensional input array, which we call a \emph{slice}. Consecutive windows overlap: two windows that are adjacent vertically share $K-1$ rows, and two windows that are adjacent horizontally share $K-1$ columns. On a general-purpose CPU, a scalar or vectorized implementation therefore reads the same input elements from the L1 data cache, or from lower levels of the memory hierarchy, once for every window that contains them. Software can instead keep the overlap in an explicit buffer, but it must then execute, for every window, the address arithmetic that locates the $K^2$ elements of that window. In either case, the cost of forming windows grows with the overlap, and that cost is paid by the core.
 
-We propose to hold this overlap in a \emph{stateful 2D reuse tier} placed at the CPU \texttt{Near\_Mem}/L1 boundary. The tier accepts input elements once, retains the $K-1$ rows of vertical overlap across successive horizontal sweeps, and emits complete $K \times K$ windows to the core datapath. Window formation is thereby decoupled from any fixed MAC datapath: the tier is parameterized only by the window size $K$, the slice width $I_c$, the element width $d$, and the number of windows delivered per cycle, $P$, and it performs no kernel-specific arithmetic. Whether the reuse tier is area-viable beside an L1 D-cache depends on how its retained state maps onto on-chip SRAM as the consumer width $P$ grows. This section analyzes that mapping.
+The \emph{window buffer} proposed in this paper removes this cost from the core. It is a small storage structure placed beside the L1 data cache that receives each input element once, retains only the elements that later windows will reuse, and delivers complete $K \times K$ windows to the core datapath. We call the number of windows that the window buffer delivers per cycle its \emph{parallelism} $P$, and we write $d$ for the width of one input element in bits and $I_c$ for the width of the slice in elements. The window buffer performs no kernel-specific arithmetic, so the same structure serves every sliding-window kernel. Its central design choice is the order in which it traverses the slice, because that order determines how much data must be retained to exploit the overlap, and how that data is organized in on-chip SRAM.
 
-The mapping is determined by the traversal order (Figure~\ref{fig:steaming_schemes}). A row-major traversal delivers a horizontal strip of $P$ adjacent elements per cycle, and a column-major traversal delivers a vertical strip of $P$ elements. In both cases, completing a $K \times K$ window requires the preceding $K-1$ rows or columns, so the buffer must retain $K-1$ full rows or columns. Because $P$ elements of each retained row are accessed together, each row is held in a buffer word of width $P \cdot d$ bits. These buffers are wide and shallow, and, as quantified below, they map inefficiently onto fixed-capacity SRAM banks as $P$ grows.
+\subsection{Hybrid Column--Row Traversal}
+\label{subsec:hybrid_traversal}
 
-The \emph{hybrid column--row traversal} fetches vertical strips of height $P$ but advances horizontally across the slice. For each column it retains only the $K-1$ elements of vertical overlap with the preceding strip; the remaining elements of the strip are forwarded directly to window formation and are not stored beyond the current cycle. In steady state the tier delivers $P$ windows per cycle, vertically aligned, and successive cycles advance this group of windows by one column. The retained state is therefore one $(K-1)$-element context per column rather than $K-1$ rows of width $P$.
+Figure~\ref{fig:steaming_schemes} compares three traversal orders. A \emph{row-major traversal} delivers, in each cycle, a horizontal strip of $P$ adjacent elements of one row. A \emph{column-major traversal} delivers a vertical strip of $P$ elements of one column. In both cases, completing the $K \times K$ windows of the current strip requires the preceding $K-1$ rows or columns, so the buffer must retain $K-1$ full rows or columns. Because $P$ elements of each retained row are accessed together, each retained row occupies a buffer word of $P \cdot d$ bits. The retained state is therefore wide and shallow, and it grows wider as $P$ grows.
 
-\subsection{SRAM Bank Count: Row-Major versus Hybrid Traversal}
+The \emph{hybrid column--row traversal} delivers vertical strips of height $P$, one strip per column, and advances from column to column across the slice in a horizontal sweep. After one sweep, the next sweep delivers the following strip of $P$ rows of each column. The overlap between successive strips of the same column is vertical: the last $K-1$ elements of one strip are the first $K-1$ rows of the windows formed from the next strip. The window buffer therefore retains, for every column, only these $K-1$ elements. The $P$ elements of the current strip are combined with this stored context and are not retained beyond the windows they form. In steady state, the window buffer delivers $P$ vertically aligned windows per cycle, and successive cycles advance this group of windows by one column, so its throughput equals that of the row-major traversal. The retained state, however, is one $(K-1)$-element context per column, stored as one memory word per column, rather than $K-1$ rows of width $P$.
 
-Both on-chip SRAM compilers and the block-RAM primitives of FPGA devices provide fixed-capacity, single-port or simple-dual-port storage banks. Each bank offers a small set of width--depth configurations; a representative 18-Kb/36-Kb block, for example, can be organized as $18~\text{bits} \times 2048$, $36~\text{bits} \times 1024$, or $72~\text{bits} \times 512$. We model a bank by its maximum word width $W_{\text{bank}}$ and its minimum efficient depth $D_{\text{bank}}$, that is, the shallowest depth at which the bank's bit-cell array is used without excessive peripheral overhead. For a logical memory of word width $W$ bits and depth $D$ entries, the number of banks required is estimated as
+\subsection{Storage Organization: Row-Major versus Hybrid Traversal}
+\label{subsec:storage_organization}
+
+The two traversals retain the same number of elements, but they organize them differently in SRAM. On-chip SRAM is built from fixed-capacity banks. Each bank supports a small set of width--depth configurations; a representative bank of 18 or 36~Kb, for example, can be organized as $18~\text{bits} \times 2048$, $36~\text{bits} \times 1024$, or $72~\text{bits} \times 512$. For a logical memory of word width $W$ bits and depth $D$ entries, the number of banks required is estimated as
 \begin{equation}
 N_{\text{bank}} = \min_{\text{mode}} \left\lceil \frac{W}{W_{\text{mode}}} \right\rceil \times \left\lceil \frac{D}{D_{\text{mode}}} \right\rceil,
 \label{eq:nbank}
 \end{equation}
-where the minimum ranges over the width--depth configurations $(W_{\text{mode}}, D_{\text{mode}})$ supported by the bank, with $W_{\text{mode}} \le W_{\text{bank}}$. The first factor counts banks placed in parallel to obtain the required word width, and the second counts banks cascaded in depth. Equation~\eqref{eq:nbank} captures width splitting and depth quantization; it does not model port conflicts or peripheral circuitry beyond what the configurations encode.
+where the minimum ranges over the width--depth configurations $(W_{\text{mode}}, D_{\text{mode}})$ that the bank supports. The first factor counts the banks placed side by side to obtain the required word width, and the second counts the banks cascaded to obtain the required depth. A memory whose words are wider than any configuration is split across several banks, and a memory that is shallower than the chosen configuration leaves part of each bank unused.
 
 \subsubsection{Row-Major Traversal}
 
@@ -35,16 +39,16 @@ and depth
 \begin{equation}
 D_{\text{row}} = \frac{I_c}{P},
 \end{equation}
-where $I_c$ is the slice width (assumed divisible by $P$). Because the $K-1$ rows are accessed concurrently and each is $P \cdot d$ bits wide, they are stored in separate buffers, and the bank count is
+where $I_c$ is assumed to be divisible by $P$. The $K-1$ rows are read concurrently, so they are held in separate buffers, and the bank count is
 \begin{equation}
 N_{\text{row}} = (K-1) \times \min_{\text{mode}} \left\lceil \frac{W_{\text{row}}}{W_{\text{mode}}} \right\rceil \times \left\lceil \frac{D_{\text{row}}}{D_{\text{mode}}} \right\rceil.
 \label{eq:nrow}
 \end{equation}
-As $P$ increases, $W_{\text{row}}$ grows and $D_{\text{row}}$ shrinks. Once $W_{\text{row}}$ exceeds $W_{\text{bank}}$, each row must be split across $\lceil W_{\text{row}} / W_{\text{bank}} \rceil$ parallel banks, and once $D_{\text{row}}$ falls below $D_{\text{bank}}$, each of those banks is shallower than its efficient depth, so most of its capacity is unused. The $K-1$ factor multiplies this cost, and the $K-1$ concurrently accessed rows also require $K-1$ read ports and $K-1$ write ports per cycle. At large $P$ and small $D_{\text{row}}$, synthesis may instead map these buffers to flip-flops, whose area per bit is several times that of SRAM.
+As $P$ increases, $W_{\text{row}}$ grows and $D_{\text{row}}$ shrinks. Once $W_{\text{row}}$ exceeds the widest bank configuration, each row is split across several banks placed side by side, and once $D_{\text{row}}$ falls below the depth of the chosen configuration, most of the capacity of each of those banks is unused. The factor $K-1$ multiplies this cost. In addition, the $K-1$ rows are accessed concurrently, so the row buffers require $K-1$ read ports and $K-1$ write ports per cycle.
 
 \subsubsection{Hybrid Column--Row Traversal}
 
-The hybrid traversal retains, for every column, only the $K-1$ elements of vertical overlap. Its retained state is a single memory with one word per column, of width
+The hybrid traversal retains one $(K-1)$-element context per column. Its retained state is a single memory with one word per column, of width
 \begin{equation}
 W_{\text{hyb}} = (K-1) \times d
 \label{eq:whyb}
@@ -53,32 +57,26 @@ and depth
 \begin{equation}
 D_{\text{hyb}} = I_c.
 \end{equation}
-One column is accessed per cycle, so the memory requires one read and one write per cycle and maps onto simple-dual-port banks. Its bank count is
+Each cycle accesses the word of one column, so the memory needs one read and one write per cycle and fits in banks with one read port and one write port. Its bank count is
 \begin{equation}
 N_{\text{hyb}} = \min_{\text{mode}} \left\lceil \frac{W_{\text{hyb}}}{W_{\text{mode}}} \right\rceil \times \left\lceil \frac{D_{\text{hyb}}}{D_{\text{mode}}} \right\rceil.
 \label{eq:nhyb}
 \end{equation}
 
-The two organizations hold the same logical capacity. The row-major buffer stores $(K-1) \cdot W_{\text{row}} \cdot D_{\text{row}} = (K-1) \cdot I_c \cdot d$ bits, and the hybrid memory stores $W_{\text{hyb}} \cdot D_{\text{hyb}} = (K-1) \cdot I_c \cdot d$ bits. The advantage of the hybrid organization is therefore not a reduction in logical bits, but a reduction in physical SRAM bank count, port pressure, and aspect-ratio inefficiency:
+The two organizations hold the same amount of data. The row-major buffers store $(K-1) \cdot W_{\text{row}} \cdot D_{\text{row}} = (K-1) \cdot I_c \cdot d$ bits, and the hybrid memory stores $W_{\text{hyb}} \cdot D_{\text{hyb}} = (K-1) \cdot I_c \cdot d$ bits. The advantage of the hybrid organization is therefore not fewer stored bits, but fewer SRAM banks, fewer ports, and a better match between the shape of the memory and the shape of the banks:
 \begin{enumerate}
-\item \textbf{Bank geometry independent of $P$.} Neither $W_{\text{hyb}}$ nor $D_{\text{hyb}}$ depends on $P$. The word width $(K-1) \cdot d$ is typically $16$--$64$ bits and the depth $I_c$ is hundreds to thousands of entries, which falls within the dense, narrow configurations of single-port and simple-dual-port SRAM banks. Consequently $N_{\text{hyb}}$ is constant in $P$, and the number of ports is one read and one write regardless of $P$.
+\item \textbf{Storage independent of $P$.} Neither $W_{\text{hyb}}$ nor $D_{\text{hyb}}$ depends on $P$. The word width $(K-1) \cdot d$ is typically $16$--$64$ bits, and the depth $I_c$ is hundreds to thousands of entries, which matches the narrow, deep configurations of SRAM banks. Consequently, $N_{\text{hyb}}$ does not change with $P$, and one read port and one write port suffice for any $P$.
 
-\item \textbf{Replication absorbed into word width.} The factor $K-1$ appears in the word width rather than as a multiplier over separately accessed row buffers. Wider windows widen a single bank word instead of adding banks and ports.
+\item \textbf{Larger windows widen one word.} The factor $K-1$ appears in the word width rather than as a multiplier over separately accessed row buffers. A larger window widens the word of a single memory instead of adding buffers and ports.
 \end{enumerate}
 
-\paragraph{Persistent and transient state.}
-The $P$-independent bank count applies to the \emph{persistent} overlap state, that is, the SRAM that carries the $K-1$ rows of overlap from one strip to the next. Window formation also requires \emph{transient} state: the aggregate vector of $K-1+P$ elements and the shift-register and tap structures that assemble $P$ windows from it. This state consists of flip-flops and scales linearly with $P$, but it holds $O((K+P)\,d)$ bits and is small relative to the SRAM banks that hold $(K-1) \cdot I_c \cdot d$ bits.
+The independence of $P$ applies to the \emph{persistent} overlap state, that is, the SRAM that carries the $K-1$ rows of overlap from one strip of a column to the next. Forming the windows also requires \emph{transient} state: the stored context concatenated with the current strip, and the registers that align the columns of $K$ consecutive strips into $P$ windows. This state is held in flip-flops and grows linearly with $P$, but it holds $O((K+P)\,d)$ bits, which is small compared with the $(K-1) \cdot I_c \cdot d$ bits of persistent state.
 
-\paragraph{Scaling.}
-For fixed $K$, $d$, and $I_c$, increasing $P$ leaves $N_{\text{hyb}}$ unchanged, whereas $N_{\text{row}}$ grows once $P \cdot d$ exceeds the bank width or $I_c / P$ falls below the efficient bank depth. Table~\ref{tab:bram_comparison} instantiates Equations~\eqref{eq:nrow} and~\eqref{eq:nhyb} for three configurations, using 18-Kb/36-Kb fixed-capacity banks as one concrete physical instantiation of the SRAM bank model.
-
-
-\paragraph{From a scalar core to wide consumers.}
-The two properties of the reuse tier matter at different consumer widths. On a scalar 32-bit core such as the RV32 Piccolo prototype, a strip occupies one register word (for example, four packed 8-bit elements, $P=4$) or a few words, so $P$ is small and the bank-count gap between the two organizations is modest (Case~A of Table~\ref{tab:bram_comparison}). The benefit at this width is instead the elimination of repeated L1 or memory re-reads of the $K-1$ overlap rows, together with the removal of per-window address and window-formation arithmetic from the core. As the consumer widens to 64-bit, SIMD, or vector (RVV) datapaths that consume $P = 8$--$64$ or more elements per cycle, the row-major bank count grows with $P$, whereas the hybrid tier keeps its persistent overlap state in a narrow, deep bank whose count is independent of $P$. The same organization is therefore area-viable beside an L1 D-cache across this range of consumer widths.
+For fixed $K$, $d$, and $I_c$, increasing $P$ leaves $N_{\text{hyb}}$ unchanged, whereas $N_{\text{row}}$ grows once $P \cdot d$ exceeds the widest bank configuration or $I_c / P$ falls below the depth of the chosen configuration. Table~\ref{tab:bram_comparison} evaluates Equations~\eqref{eq:nrow} and~\eqref{eq:nhyb} for three cases, using the 18-Kb and 36-Kb bank configurations above.
 
 \begin{table}[H]
 \centering
-\caption{Estimated bank counts from Equations~\eqref{eq:nrow} and~\eqref{eq:nhyb} for row-major and hybrid overlap storage, instantiated on 18-Kb/36-Kb fixed-capacity SRAM banks with configurations $18\text{b} \times 2\text{K}$, $36\text{b} \times 1\text{K}$, and $72\text{b} \times 512$. Each entry gives the selected configuration followed by the bank count in parentheses. Slice dimensions are listed as width $\times$ height, with $I_c$ equal to the width.}
+\caption{Estimated bank counts from Equations~\eqref{eq:nrow} and~\eqref{eq:nhyb} for row-major and hybrid overlap storage, using banks with configurations $18\text{b} \times 2\text{K}$, $36\text{b} \times 1\text{K}$, and $72\text{b} \times 512$. Each entry gives the selected configuration followed by the bank count in parentheses. Slice dimensions are listed as width $\times$ height, with $I_c$ equal to the width.}
 \label{tab:bram_comparison}
 \begin{tabular}{ccccc}
 \hline
@@ -90,3 +88,8 @@ C & $1024 \times 1024$ & $(5,16,8)$ & $72\text{b} \times 512$ (8) & $36\text{b} 
 \hline
 \end{tabular}
 \end{table}
+
+\subsection{Benefit across Consumer Widths}
+\label{subsec:consumer_widths}
+
+The window buffer benefits the core in two ways, and their relative importance depends on how many elements the consuming datapath takes per cycle. On a scalar 32-bit core, a strip occupies one register word, for example four packed 8-bit elements, or a few words, so $P$ is small. At this width the bank-count gap between the two organizations is small: Case~A of Table~\ref{tab:bram_comparison}, at $P=2$, uses two banks for the row-major organization and one for the hybrid organization. The benefit is instead that the core no longer re-reads the $K-1$ overlap rows from the L1 data cache or from memory, and no longer executes the address arithmetic and window assembly for every window. As the consuming datapath widens, for example to a 64-bit or vector datapath that takes $P = 8$ or more elements per cycle, the row-major bank count grows with $P$, as Cases~B and~C show, whereas the hybrid window buffer keeps its persistent overlap state in a narrow, deep memory whose bank count does not depend on $P$. The same organization therefore remains inexpensive in SRAM beside the L1 data cache across this range of consumer widths. Section~\ref{sec:architecture} describes the microarchitecture that realizes this organization.
