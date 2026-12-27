@@ -1,10 +1,3 @@
-\begin{figure*}
-\centering
- \includegraphics[scale=0.7]{figures/column_row_major.eps}
-\caption{Traversal order and retained state for 2D window formation. Part~(a) contrasts row-major and column-major traversals, each of which delivers $P$ elements per cycle and must retain $K-1$ complete rows or columns, with the hybrid column--row traversal, which delivers vertical strips of height $P$ while sweeping horizontally and retains only the $K-1$ rows of vertical overlap. Part~(b) shows the retained state of the hybrid traversal: a $(K-1)$-element context per column, from which $P$ vertically stacked $K \times K$ windows are formed. Part~(c) traces the retained state cycle by cycle for $K=3$ and $P=2$; the hybrid traversal produces the same $P$ windows per cycle as the row-major traversal while retaining a narrower region. Shaded regions indicate retained data.}
-\label{fig:steaming_schemes}
-\end{figure*}
-
 \section{Window Buffer Main Idea}
 \label{sec:overview}
 
@@ -16,6 +9,14 @@ The \emph{window buffer} proposed in this paper removes this cost from the core.
 \label{subsec:hybrid_traversal}
 
 Figure~\ref{fig:steaming_schemes} compares three orders in which the slice can be traversed. The order decides how much data the buffer must keep so that later windows can reuse it.
+
+\begin{figure}[H]
+\centering
+\includegraphics[scale=0.7]{figures/sec21_traversal.eps}
+\caption{Data retained by the three traversal orders, for $K=3$ and $P=2$. In part~(a), a row-major traversal keeps $K-1$ complete rows, because those rows are still needed by the windows further to the right. In part~(b), a column-major traversal keeps $K-1$ complete columns, because those columns are still needed by the windows further below. In part~(c), the hybrid column--row traversal keeps only the $K-1$ overlapping elements of each column, and the earlier rows of that column are discarded. Green marks retained data, orange marks the strip delivered in the current cycle, and gray marks data that is no longer needed.}
+\label{fig:steaming_schemes}
+\end{figure}
+
 
 A \emph{row-major traversal} moves from left to right along a row and then moves down to the next row. In each cycle, it delivers a horizontal strip of $P$ adjacent elements. Each window formed from this strip also needs the $K-1$ rows above it. The windows further to the right on the same row need those same $K-1$ rows. The traversal forms those windows before it moves down. While it is crossing the slice, no part of those $K-1$ rows can be discarded. The buffer must therefore keep $K-1$ complete rows.
 
