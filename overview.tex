@@ -21,7 +21,7 @@ A \emph{row-major traversal} moves from left to right along a row and then moves
 
 A \emph{column-major traversal} moves down a column and then moves across to the next column. In each cycle, it delivers a vertical strip of $P$ elements. Each window formed from this strip also needs the $K-1$ columns to its left. The windows further down the same column need those same $K-1$ columns. The traversal forms those windows before it moves to the next column. The buffer must therefore keep $K-1$ complete columns.
 
-In both orders, the $P$ elements taken from each retained row or column are read together. Each retained row or column is therefore stored as a buffer word of $P \cdot d$ bits. This stored state grows wider as $P$ grows.
+In both orders, the buffer reads $P$ elements of each retained row or column together in one cycle, so it stores those $P$ elements side by side as one buffer word of $P \cdot d$ bits. Each retained row or column is therefore held as a sequence of such words. As $P$ grows, each word grows wider, and each retained row or column is held in fewer words.
 
 The \emph{hybrid column--row traversal} changes direction sooner. It delivers a vertical strip of $P$ elements from one column. It then moves right to the next column and delivers the vertical strip of the same $P$ rows. We call one such pass across the width a \emph{sweep}. After a sweep, the next sweep returns to the first column and delivers the next strip of $P$ rows of that column. This new strip lies directly below the strip delivered on the previous sweep.
 
