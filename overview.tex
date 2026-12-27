@@ -39,7 +39,7 @@ In steady state, the hybrid traversal delivers $P$ vertically aligned windows pe
 \subsection{Storage Organization: Row-Major versus Hybrid Traversal}
 \label{subsec:storage_organization}
 
-The two traversals retain the same number of elements, but they organize them differently in on-chip memory. On-chip memory is built from fixed-capacity banks. Each bank supports a small set of width--depth configurations. For a logical memory of word width $W$ bits and depth $D$ entries, the number of banks required is estimated as
+The two traversals organize the retained elements differently in on-chip memory. On-chip memory is built from fixed-capacity banks. Each bank supports a small set of width--depth configurations. For a logical memory of word width $W$ bits and depth $D$ entries, the number of banks required is estimated as
 \begin{equation}
 N_{\text{bank}} = \min_{\text{mode}} \left\lceil \frac{W}{W_{\text{mode}}} \right\rceil \times \left\lceil \frac{D}{D_{\text{mode}}} \right\rceil,
 \label{eq:nbank}
@@ -56,16 +56,16 @@ and depth
 \begin{equation}
 D_{\text{row}} = \frac{I_c}{P},
 \end{equation}
-where $I_c$ is assumed to be divisible by $P$. The $K-1$ rows are read concurrently, so they are held in separate buffers, and the bank count is
+where $I_c$ is assumed to be divisible by $P$. These rows are read together, so they are held in separate buffers, and the bank count is
 \begin{equation}
 N_{\text{row}} = (K-1) \times \min_{\text{mode}} \left\lceil \frac{W_{\text{row}}}{W_{\text{mode}}} \right\rceil \times \left\lceil \frac{D_{\text{row}}}{D_{\text{mode}}} \right\rceil.
 \label{eq:nrow}
 \end{equation}
-As $P$ increases, $W_{\text{row}}$ grows and $D_{\text{row}}$ shrinks. Once $W_{\text{row}}$ exceeds the widest bank configuration, each row is split across several banks placed side by side, and once $D_{\text{row}}$ falls below the depth of the chosen configuration, most of the capacity of each of those banks is unused. The factor $K-1$ multiplies this cost. In addition, the $K-1$ rows are accessed concurrently, so the row buffers require $K-1$ read ports and $K-1$ write ports per cycle.
+The row buffers therefore need $K-1$ read ports and $K-1$ write ports per cycle. As $P$ grows, each row buffer becomes wider and shallower, and a shallower buffer can leave part of each bank unused.
 
 \subsubsection{Hybrid Column--Row Traversal}
 
-The hybrid traversal retains one $(K-1)$-element context per column. Its retained state is a single memory with one word per column, of width
+The hybrid traversal retains one $(K-1)$-element overlap per column. This overlap is stored in one memory, with one word per column, of width
 \begin{equation}
 W_{\text{hyb}} = (K-1) \times d
 \label{eq:whyb}
@@ -74,21 +74,19 @@ and depth
 \begin{equation}
 D_{\text{hyb}} = I_c.
 \end{equation}
-Each cycle accesses the word of one column, so the memory needs one read and one write per cycle and fits in banks with one read port and one write port. Its bank count is
+Each cycle reads and writes the word of one column, so one read port and one write port are enough. Its bank count is
 \begin{equation}
 N_{\text{hyb}} = \min_{\text{mode}} \left\lceil \frac{W_{\text{hyb}}}{W_{\text{mode}}} \right\rceil \times \left\lceil \frac{D_{\text{hyb}}}{D_{\text{mode}}} \right\rceil.
 \label{eq:nhyb}
 \end{equation}
 
-The two organizations hold the same amount of data. The row-major buffers store $(K-1) \cdot W_{\text{row}} \cdot D_{\text{row}} = (K-1) \cdot I_c \cdot d$ bits, and the hybrid memory stores $W_{\text{hyb}} \cdot D_{\text{hyb}} = (K-1) \cdot I_c \cdot d$ bits. The advantage of the hybrid organization is therefore not fewer stored bits, but fewer memory banks, fewer ports, and a better match between the shape of the memory and the shape of the banks:
+Both organizations hold $(K-1) \cdot I_c \cdot d$ bits. The hybrid organization does not store fewer bits. Its advantage is fewer memory banks, fewer ports, and a better match between the shape of the memory and the shape of the banks:
 \begin{enumerate}
-\item \textbf{Storage independent of $P$.} Neither $W_{\text{hyb}}$ nor $D_{\text{hyb}}$ depends on $P$. The word width $(K-1) \cdot d$ is typically $16$--$64$ bits, and the depth $I_c$ is hundreds to thousands of entries, which matches the narrow, deep configurations of on-chip memory banks. Consequently, $N_{\text{hyb}}$ does not change with $P$, and one read port and one write port suffice for any $P$.
+\item \textbf{Storage independent of $P$.} Neither $W_{\text{hyb}}$ nor $D_{\text{hyb}}$ depends on $P$. The word width $(K-1) \cdot d$ is typically $16$--$64$ bits, and the depth $I_c$ is hundreds to thousands of entries. This matches the narrow, deep shapes of on-chip memory banks.
 
-\item \textbf{Larger windows widen one word.} The factor $K-1$ appears in the word width rather than as a multiplier over separately accessed row buffers. A larger window widens the word of a single memory instead of adding buffers and ports.
+\item \textbf{Larger windows widen one word.} The factor $K-1$ is part of the word width, not a count of separate buffers. A larger window makes the word of one memory wider, instead of adding buffers and ports.
 \end{enumerate}
 
-The independence of $P$ applies to the \emph{persistent} overlap state, that is, the on-chip memory that carries the $K-1$ rows of overlap from one strip of a column to the next. Forming the windows also requires \emph{transient} state: the stored context concatenated with the current strip, and the registers that align the columns of $K$ consecutive strips into $P$ windows. This state is held in flip-flops and grows linearly with $P$, but it holds $O((K+P)\,d)$ bits, which is small compared with the $(K-1) \cdot I_c \cdot d$ bits of persistent state.
+As $P$ grows, the overlap kept in on-chip memory stays the same size. The registers that form the windows do grow with $P$, but they hold only $O((K+P)\,d)$ bits. That is small next to the $(K-1)\cdot I_c\cdot d$ bits of the stored overlap. If $K$, $d$, and $I_c$ stay fixed, a larger $P$ does not change the hybrid bank count $N_{\text{hyb}}$. The row-major bank count $N_{\text{row}}$ does grow, once $P\cdot d$ is wider than the widest bank, or once $I_c/P$ is shallower than the depth of the chosen bank.
 
-For fixed $K$, $d$, and $I_c$, increasing $P$ leaves $N_{\text{hyb}}$ unchanged, whereas $N_{\text{row}}$ grows once $P \cdot d$ exceeds the widest bank configuration or $I_c / P$ falls below the depth of the chosen configuration.
-
-An FPGA block RAM can serve as an example that exercises this analysis. Such a bank holds 18 or 36~Kb and can be organized as $18~\text{bits} \times 2048$, $36~\text{bits} \times 1024$, or $72~\text{bits} \times 512$. Consider a slice of width $I_c = 1024$, with $K = 3$ and $d = 8$, and vary only $P$. The hybrid memory then has word width $16$ bits and depth $1024$, and Equation~\eqref{eq:nhyb} gives one bank for every $P$. Each row-major row buffer has width $P \cdot d$ and depth $I_c / P$, and the $K-1 = 2$ rows are held separately. At $P = 2$, each row buffer is $16$ bits wide and $512$ entries deep, so the row-major organization uses two banks. At $P = 8$, each row buffer is $64$ bits wide and $128$ entries deep, which still fits in one bank of this example, so the row-major organization still uses two banks. At $P = 16$, each row buffer is $128$ bits wide and $64$ entries deep. This width exceeds $72$ bits, so each row is split across two banks, and the row-major organization uses four banks. The hybrid organization still uses one bank.
+For example, consider an FPGA block RAM. A bank holds 18 or 36~Kb and can be organized as $18~\text{bits} \times 2048$, $36~\text{bits} \times 1024$, or $72~\text{bits} \times 512$. Fix $I_c = 1024$, $K = 3$, and $d = 8$, and vary only $P$. The hybrid memory is $16$ bits wide and $1024$ entries deep, and it uses one bank at every $P$. The two row-major rows are stored separately. At $P = 2$, each row is $16$ bits wide and $512$ entries deep, so row-major storage uses two banks. At $P = 8$, each row is $64$ bits wide and $128$ entries deep, which still fits in one bank, so the count remains two. At $P = 16$, each row is $128$ bits wide and $64$ entries deep. This width is more than $72$ bits, so each row takes two banks, and row-major storage uses four banks.
