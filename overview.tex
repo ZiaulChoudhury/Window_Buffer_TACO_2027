@@ -39,7 +39,7 @@ In steady state, the hybrid traversal delivers $P$ vertically aligned windows pe
 \subsection{Storage Organization: Row-Major versus Hybrid Traversal}
 \label{subsec:storage_organization}
 
-The two traversals retain the same number of elements, but they organize them differently in on-chip memory. On-chip memory is built from fixed-capacity banks. Each bank supports a small set of width--depth configurations; a representative bank of 18 or 36~Kb, for example, can be organized as $18~\text{bits} \times 2048$, $36~\text{bits} \times 1024$, or $72~\text{bits} \times 512$. For a logical memory of word width $W$ bits and depth $D$ entries, the number of banks required is estimated as
+The two traversals retain the same number of elements, but they organize them differently in on-chip memory. On-chip memory is built from fixed-capacity banks. Each bank supports a small set of width--depth configurations. For a logical memory of word width $W$ bits and depth $D$ entries, the number of banks required is estimated as
 \begin{equation}
 N_{\text{bank}} = \min_{\text{mode}} \left\lceil \frac{W}{W_{\text{mode}}} \right\rceil \times \left\lceil \frac{D}{D_{\text{mode}}} \right\rceil,
 \label{eq:nbank}
@@ -89,24 +89,6 @@ The two organizations hold the same amount of data. The row-major buffers store 
 
 The independence of $P$ applies to the \emph{persistent} overlap state, that is, the on-chip memory that carries the $K-1$ rows of overlap from one strip of a column to the next. Forming the windows also requires \emph{transient} state: the stored context concatenated with the current strip, and the registers that align the columns of $K$ consecutive strips into $P$ windows. This state is held in flip-flops and grows linearly with $P$, but it holds $O((K+P)\,d)$ bits, which is small compared with the $(K-1) \cdot I_c \cdot d$ bits of persistent state.
 
-For fixed $K$, $d$, and $I_c$, increasing $P$ leaves $N_{\text{hyb}}$ unchanged, whereas $N_{\text{row}}$ grows once $P \cdot d$ exceeds the widest bank configuration or $I_c / P$ falls below the depth of the chosen configuration. Table~\ref{tab:bram_comparison} evaluates Equations~\eqref{eq:nrow} and~\eqref{eq:nhyb} for three cases, using the 18-Kb and 36-Kb bank configurations above.
+For fixed $K$, $d$, and $I_c$, increasing $P$ leaves $N_{\text{hyb}}$ unchanged, whereas $N_{\text{row}}$ grows once $P \cdot d$ exceeds the widest bank configuration or $I_c / P$ falls below the depth of the chosen configuration.
 
-\begin{table}[H]
-\centering
-\caption{Estimated bank counts from Equations~\eqref{eq:nrow} and~\eqref{eq:nhyb} for row-major and hybrid overlap storage, using banks with configurations $18\text{b} \times 2\text{K}$, $36\text{b} \times 1\text{K}$, and $72\text{b} \times 512$. Each entry gives the selected configuration followed by the bank count in parentheses. Slice dimensions are listed as width $\times$ height, with $I_c$ equal to the width.}
-\label{tab:bram_comparison}
-\begin{tabular}{ccccc}
-\hline
-\textbf{Case} & \textbf{Slice Size} & \textbf{$(K, P, d)$} & \textbf{Row-Major $N_{\text{row}}$} & \textbf{Hybrid $N_{\text{hyb}}$} \\
-\hline
-A & $256 \times 64$ & $(3,2,8)$ & $18\text{b} \times 2\text{K}$ (2) & $18\text{b} \times 2\text{K}$ (1) \\
-B & $2048 \times 512$ & $(3,8,8)$ & $72\text{b} \times 512$ (2) & $18\text{b} \times 2\text{K}$ (1) \\
-C & $1024 \times 1024$ & $(5,16,8)$ & $72\text{b} \times 512$ (8) & $36\text{b} \times 1\text{K}$ (1) \\
-\hline
-\end{tabular}
-\end{table}
-
-\subsection{Benefit across Consumer Widths}
-\label{subsec:consumer_widths}
-
-The window buffer benefits the core in two ways, and their relative importance depends on how many elements the consuming datapath takes per cycle. On a scalar 32-bit core, a strip occupies one register word, for example four packed 8-bit elements, or a few words, so $P$ is small. At this width the bank-count gap between the two organizations is small: Case~A of Table~\ref{tab:bram_comparison}, at $P=2$, uses two banks for the row-major organization and one for the hybrid organization. The benefit is instead that the core no longer re-reads the $K-1$ overlap rows from the L1 data cache or from memory, and no longer executes the address arithmetic and window assembly for every window. As the consuming datapath widens, for example to a 64-bit or vector datapath that takes $P = 8$ or more elements per cycle, the row-major bank count grows with $P$, as Cases~B and~C show, whereas the hybrid window buffer keeps its persistent overlap state in a narrow, deep memory whose bank count does not depend on $P$. The same organization therefore remains inexpensive in on-chip memory beside the L1 data cache across this range of consumer widths. Section~\ref{sec:architecture} describes the microarchitecture that realizes this organization.
+An FPGA block RAM can serve as an example that exercises this analysis. Such a bank holds 18 or 36~Kb and can be organized as $18~\text{bits} \times 2048$, $36~\text{bits} \times 1024$, or $72~\text{bits} \times 512$. Consider a slice of width $I_c = 1024$, with $K = 3$ and $d = 8$, and vary only $P$. The hybrid memory then has word width $16$ bits and depth $1024$, and Equation~\eqref{eq:nhyb} gives one bank for every $P$. Each row-major row buffer has width $P \cdot d$ and depth $I_c / P$, and the $K-1 = 2$ rows are held separately. At $P = 2$, each row buffer is $16$ bits wide and $512$ entries deep, so the row-major organization uses two banks. At $P = 8$, each row buffer is $64$ bits wide and $128$ entries deep, which still fits in one bank of this example, so the row-major organization still uses two banks. At $P = 16$, each row buffer is $128$ bits wide and $64$ entries deep. This width exceeds $72$ bits, so each row is split across two banks, and the row-major organization uses four banks. The hybrid organization still uses one bank.
