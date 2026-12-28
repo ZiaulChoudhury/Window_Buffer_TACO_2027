@@ -6,39 +6,34 @@ Consecutive windows overlap heavily, so the same input elements are read many ti
 This repeated data movement is a major performance and energy bottleneck~\cite{oliveira2021damov,arteris2025movement}.
 A window buffer is therefore needed: it is a hardware structure that retains the overlapping inputs on chip and assembles each window before computation.
 
+Because a window buffer stores those overlapping inputs on chip, the memory it uses is part of the scarce on-chip memory shared across the system.
 Window buffers, often called line buffers, have long appeared in embedded vision pipelines, signal-processing engines, and standalone spatial or field-programmable gate array (FPGA) accelerators~\cite{bailey2011embedded,dematteis2017patterns,stitt2018window}.
-On-chip memory is scarce and shared across the system.
-When window buffering consumes a large share of that memory, it crowds out other data~\cite{ujjainkar2023,Kumar2022ResourcesPowerEfficientFPGA}.
+When window buffering consumes a large share of that shared on-chip memory, it crowds out other data~\cite{ujjainkar2023,Kumar2022ResourcesPowerEfficientFPGA}.
 Saving on-chip memory in the window buffer frees capacity for temporary and intermediate outputs, filter or model weights, larger data tiles, and deeper processing pipelines.
 
-Existing ways of forming two-dimensional windows each leave a major limitation.
-Spatial line buffers, which keep recent input rows on chip so that later windows can reuse them, retain the two-dimensional overlap~\cite{stitt2018window,ujjainkar2023,tian2023}.
-Their on-chip memory banks grow with parallelism, the number of windows formed at the same time, and those buffers remain locked to standalone accelerators~\cite{kang2023sensors,mayer2024,flowpix2023}.
-Address streamers on a central processing unit (CPU) reduce the work of generating load addresses, but they do not keep two-dimensional overlap across rows~\cite{schuiki2021ssr,scheffler2024saris,khadem2025dx100}.
-Single-instruction, multiple-data (SIMD) and vector software schedules spend vector registers on stored rows~\cite{taranco2024slidex,cavalcante2022spatz,zhao2024saturn}.
-Tightly coupled systolic and multiply--accumulate coprocessors tie data reuse to a fixed arithmetic datapath, so two-dimensional kernels that are not multiply--accumulate kernels are left behind~\cite{genc2021gemmini,kamaleldin2026proconv,kumari2026posit}.
+A low on-chip memory cost is therefore important, yet existing ways of forming two-dimensional windows each leave a major limitation.
+Spatial line buffers keep recent input rows on chip so that later windows can reuse them, and they do retain the two-dimensional overlap~\cite{stitt2018window,ujjainkar2023,tian2023}.
+However, their on-chip memory banks grow with parallelism, the number of windows formed at the same time, and those buffers remain locked to standalone accelerators~\cite{kang2023sensors,mayer2024,flowpix2023}.
+On a general-purpose central processing unit (CPU), address streamers reduce the work of generating load addresses, but they do not keep two-dimensional overlap across rows~\cite{schuiki2021ssr,scheffler2024saris,khadem2025dx100}.
+Single-instruction, multiple-data (SIMD) and vector software schedules can stage rows for reuse, yet they spend vector registers on those stored rows~\cite{taranco2024slidex,cavalcante2022spatz,zhao2024saturn}.
+Tightly coupled systolic and multiply--accumulate coprocessors take a different path: they tie data reuse to a fixed arithmetic datapath, so two-dimensional kernels that are not multiply--accumulate kernels are left behind~\cite{genc2021gemmini,kamaleldin2026proconv,kumari2026posit}.
 
-This paper addresses the remaining gap: the need for a compact, dynamically configurable, kernel-agnostic window buffer whose on-chip memory stays near-constant as parallelism grows and that can serve a general-purpose processor.
+Taken together, these limitations leave a clear gap.
+This paper addresses that gap with a compact, dynamically configurable, kernel-agnostic window buffer whose on-chip memory stays near-constant as parallelism grows and that can serve a general-purpose processor.
 Here kernel-agnostic means that the buffer forms windows for any sliding-window kernel and leaves the kernel computation to the processor or to a separate compute unit.
-
-The first part of the work is an on-chip memory optimization.
-A hybrid column--row traversal, an order that moves through the input array by columns and then by rows, keeps the number of on-chip memory banks near-constant as parallelism grows.
-
-The second part is the window buffer itself.
-It is a compact hardware unit that forms complete overlapping windows.
-Its operation is dynamically configurable, so the same buffer adapts to changing window sizes and workloads.
-
-The third part integrates that window buffer into a general-purpose CPU.
-Any sliding-window kernel can then reuse the two-dimensional overlap, and the buffer is not tied to a fixed arithmetic datapath.
+The work has three parts.
+First, a hybrid column--row traversal, an order that moves through the input array by columns and then by rows, keeps on-chip memory bank counts near-constant as parallelism grows.
+Second, the window buffer itself is a compact hardware unit that forms complete overlapping windows and is dynamically configurable, so the same buffer adapts to changing window sizes and workloads.
+Third, integrating that buffer into a general-purpose CPU lets any sliding-window kernel reuse the two-dimensional overlap without tying the buffer to a fixed arithmetic datapath.
 
 The main contributions of this work are as follows.
 \begin{itemize}
-\item We present a hybrid column--row traversal that keeps on-chip memory bank counts near-constant as parallelism grows.
-\item We present a compact, dynamically configurable, kernel-agnostic window buffer that adapts to changing window sizes and workloads.
-\item We integrate the window buffer into a general-purpose CPU so that any sliding-window kernel can reuse two-dimensional overlap without tying the buffer to a fixed arithmetic datapath.
+\item We keep on-chip memory bank counts near-constant as parallelism grows by traversing the input with a hybrid column--row order.
+\item We provide a compact window buffer that is dynamically configurable and kernel-agnostic, and that adapts to changing window sizes and workloads.
+\item We place that window buffer in a general-purpose CPU so that sliding-window kernels can reuse two-dimensional overlap without a fixed arithmetic datapath.
 \end{itemize}
 
-The rest of the paper is organized as follows.
+These contributions are developed in the rest of the paper as follows.
 Section~\ref{sec:overview} presents the main idea of the window buffer.
 Section~\ref{sec:related} reviews related work.
 Section~4 describes the window generator architecture.
