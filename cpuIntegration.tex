@@ -67,7 +67,7 @@ Figure~\ref{fig:wb_timeline} shows the execution of these instructions as a time
 
 \begin{figure}[t]
 \centering
-\includegraphics[width=\linewidth]{figures/piccolo_wb_timeline.pdf}
+\includegraphics[width=\linewidth]{figures/piccolo_wb_timeline.eps}
 \caption{Execution timeline of the window-buffer instructions. \texttt{win.start} retires immediately from Stage~2, and the window buffer continues to fetch 64-bit beats autonomously on the shared L1 data-cache port, which is time-multiplexed with processor loads and stores. Scalar ALU instructions proceed concurrently. Streaming overlaps draining; when the 16-entry merge output queue \texttt{winQ} fills, backpressure throttles the feed. The drain path shows both dynamically configurable modes: scalar drain returns 32-bit words through \texttt{win.get}, and vector drain delivers all \(P\) whole windows of an output beat to a tightly coupled custom functional unit in one cycle.}
 \label{fig:wb_timeline}
 \end{figure}
