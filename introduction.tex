@@ -1,8 +1,15 @@
 \section{Introduction}
 
-Two-dimensional sliding-window workloads, such as convolutions, stencils, and image filters, compute each output from a small neighbourhood of a two-dimensional input array.
-Consecutive windows overlap heavily, so the same input elements move through the memory system many times~\cite{stencilflow2021,denzler2023casper,ferrari2023sconv}.
-This repeated data movement is a major performance and energy bottleneck on modern processors and accelerators~\cite{oliveira2021damov,arteris2025movement,xu2024samt}.
+Two-dimensional sliding-window workloads compute each output from a small neighbourhood of input values.
+They appear in image processing, computer vision, robotics perception, scientific stencils, and machine learning, including convolutional networks and, in some modern sequence and language models, attention restricted to a sliding window of nearby tokens~\cite{stencilflow2021,denzler2023casper,ferrari2023sconv,chen2016eyeriss}.
+Consecutive windows overlap heavily, so the same input elements are read many times.
+This repeated data movement is a major performance and energy bottleneck~\cite{oliveira2021damov,arteris2025movement}.
+A window buffer is therefore needed: it is a hardware structure that retains the overlapping inputs on chip and assembles each window before computation.
+
+Window buffers, often called line buffers, have long appeared in embedded vision pipelines, signal-processing engines, and standalone spatial or field-programmable gate array (FPGA) accelerators~\cite{bailey2011embedded,dematteis2017patterns,stitt2018window}.
+On-chip memory is scarce and shared across the system.
+When window buffering consumes a large share of that memory, it crowds out other data~\cite{ujjainkar2023,Kumar2022ResourcesPowerEfficientFPGA}.
+Saving on-chip memory in the window buffer frees capacity for temporary and intermediate outputs, filter or model weights, larger data tiles, and deeper processing pipelines.
 
 Existing approaches address only part of this problem.
 Spatial line buffers, which keep recent input rows on chip so that later windows can reuse them, retain the two-dimensional overlap~\cite{stitt2018window,ujjainkar2023,tian2023}.
