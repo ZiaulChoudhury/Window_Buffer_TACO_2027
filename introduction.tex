@@ -1,51 +1,47 @@
 \section{Introduction}
 
-The increasing complexity and throughput requirements of modern spatial accelerators have intensified the need for efficient data-handling mechanisms~\cite{xu2024samt,oliveira2021damov}.
-Modern spatial accelerators consist of hundreds of processing elements with local memories. Those elements are interconnected through network-on-chip structures.
-Data movement in these machines has become a critical performance bottleneck~\cite{arteris2025movement,oliveira2021damov}.
-Many spatial architectures therefore rely on \textit{window-based data access}. In this pattern multiple overlapping data windows are generated from a continuous input stream~\cite{stitt2018window}.
-This access pattern is fundamental to streaming applications. It appears in image and signal processing. It also appears in stencil computations and matrix-based transforms~\cite{stencilflow2021,ujjainkar2023,dematteis2017patterns}.
-Specialized buffering mechanisms such as line buffers are employed to handle windowed access efficiently in these systems~\cite{ujjainkar2023}.
-The efficiency of the window generation stage directly impacts overall system throughput. It also impacts on-chip memory utilization and scalability~\cite{xu2024samt,stitt2018window}.
-Furthermore, window generation architectures can achieve significant throughput improvements.
-For example, scalable designs have been shown to support data rates exceeding 330~GB/s for sliding-window applications~\cite{stitt2018window}.
-Therefore, proper orchestration of window generation and buffering is essential if the design is to use high memory bandwidth while remaining scalable~\cite{traub2019efficient,dematteis2017patterns}.
+Two-dimensional sliding-window workloads, such as convolutions, stencils, and image filters, compute each output from a small neighbourhood of a two-dimensional input array.
+Consecutive windows overlap heavily, so most input elements belong to many windows~\cite{stencilflow2021,dematteis2017patterns}.
+A general-purpose central processing unit (CPU) therefore reloads the same elements from its caches once for every window that contains them, or it spends instructions on the address arithmetic that locates those elements for each window~\cite{kamil2005stencil,datta2009stencil}.
+Line buffers used in spatial accelerators keep recent input rows on chip so that later windows can reuse them~\cite{bailey2011embedded,stitt2018window,ujjainkar2023}.
+Their on-chip memory banks grow with parallelism, the number of windows formed at the same time, and those buffers remain locked to standalone accelerators whose only consumer is a fixed arithmetic datapath.
 
-When it comes to a concrete platform, FPGAs are a natural choice for spatial accelerators because they are reconfigurable and fine-grained.
-However, their scalability is increasingly constrained by the uneven growth of hardware resources across device generations and classes.
-As shown in Table~\ref{tab:fpga_resources}, logic resources scale aggressively.
-Look-up tables increase from 242k on the Kintex KU040 to more than 4.0M on the flagship Virtex VU19P. That is a $16.85\times$ increase.
-In contrast, on-chip memory resources grow far more modestly. BRAM capacity increases by only $3.60\times$ across the same range.
-DSP resources scale even more slowly. They exhibit only a $2.00\times$ increase and they decrease relative to logic capacity on the largest device.
-This widening imbalance between compute capacity and locality-enabling resources limits architectures that rely heavily on local buffering or data reuse.
-In essence, a window organization whose storage grows with parallelism competes for a slower-growing resource.
-Therefore, developing accelerators whose performance can scale without a matching increase in on-chip memory is critical if modern FPGA fabrics are to be used fully.
+This paper presents a window buffer that forms complete overlapping windows in hardware and places that buffer beside a general-purpose processor.
+The work has three parts: an on-chip memory organization whose bank count stays near-constant as parallelism grows, a compact and dynamically configurable window-buffer architecture, and an integration of that buffer into a CPU datapath.
 
-\begin{table*}[t]
-\centering
-\caption{FPGA resource scaling across device classes (Xilinx UltraScale/UltraScale+).}
-\label{tab:fpga_resources}
-\begin{tabular}{lcccccccc}
-\toprule
-\textbf{Device} & \textbf{LUTs} & \textbf{xLUT} & \textbf{FFs} & \textbf{xFF} & \textbf{DSP} & \textbf{xDSP} & \textbf{BRAM} & \textbf{xBRAM} \\
-\midrule
-Kintex KU040 & 242,400 & 1.00$\times$ & 484,800 & 1.00$\times$ & 1,920 & 1.00$\times$ & 600 & 1.00$\times$ \\
-Virtex VU9P & 1,182,240 & 4.88$\times$ & 2,364,480 & 4.88$\times$ & 6,840 & 3.56$\times$ & 2,160 & 3.60$\times$ \\
-Virtex VU19P & 4,085,760 & 16.85$\times$ & 8,171,520 & 16.85$\times$ & 3,840 & 2.00$\times$ & 2,160 & 3.60$\times$ \\
-\bottomrule
-\end{tabular}
-\end{table*}
+The on-chip memory optimization uses a hybrid column--row traversal, which moves down a short strip of one column and then across to the next column.
+The traversal keeps only the overlapping elements of each column, rather than full rows.
+The number of on-chip memory banks therefore stays near-constant as parallelism grows.
 
-In many streaming accelerators the window generation stage already consumes a significant portion of on-chip storage~\cite{Kumar2022ResourcesPowerEfficientFPGA}.
-This is because that stage limits the memory left for the rest of the datapath.
-Reducing this overhead enables the same hardware to accommodate deeper pipelines. It also enables larger data tiles or additional parallel processing stages.
-As a result, overall throughput and resource utilization both improve.
+The window buffer is a compact, kernel-agnostic hardware unit, meaning that it forms windows for any sliding-window kernel and leaves the kernel computation to a consumer.
+It consists of a memory module, which retains the overlapping data, and a combiner unit, which assembles complete windows from that data.
+Its parameters are dynamically configurable.
+They set the window dimensions, also called the kernel size; the slice width, which is the width of the input array; the parallelism; the stride, which is the step between consecutive windows; and the output delivery mode, which is the way complete windows are handed to a consumer.
+The same hardware therefore serves different kernels and different sizes.
 
-This paper proposes a scalable window generator architecture that produces multiple overlapping windows per cycle from a streaming input source while maintaining near-constant on-chip memory usage.
-We employ a hybrid data streaming scheme in order to minimize on-chip memory overhead.
-The design adapts dynamically to varying window dimensions and degrees of parallelism at runtime.
-This behaviour enables a synthesise-once and configure-later paradigm.
-By decoupling throughput scaling from on-chip memory capacity, the architecture removes a key bottleneck in streaming spatial accelerators.
-As a result, the same hardware configuration can process significantly larger input sizes at high computational throughput without requiring proportional increases in on-chip storage.
+The CPU integration places the window buffer beside the first-level (L1) data cache of Piccolo, a general-purpose processor that implements the open RISC-V instruction set~\cite{bluespec2018piccolo}.
+The buffer is a functional unit, a hardware unit attached to the processor datapath.
+It is non-blocking and decoupled: custom instructions start the buffer, and the processor then continues with other work while the buffer generates windows in the background.
+Software packs the next frame, one input array, while the buffer generates windows for the current frame, and this overlap continues across multiple frames.
+Complete windows are delivered either to scalar core code, which processes window values with ordinary processor instructions, or to a tightly coupled custom functional unit attached directly to the processor datapath.
+The same window buffer can therefore feed different consumers, and it stays independent of any one arithmetic datapath.
+
+The main contributions of this work are as follows.
+\begin{itemize}
+\item We present a hybrid column--row traversal that retains only the overlapping elements of each column and keeps on-chip memory bank counts near-constant as parallelism grows.
+\item We present a compact, kernel-agnostic window buffer whose dynamically configurable parameters let the same hardware serve different window sizes, slice widths, degrees of parallelism, strides, and output delivery modes.
+\item We integrate the window buffer beside the L1 data cache of a general-purpose RISC-V processor as a non-blocking unit controlled by custom instructions.
+\item We overlap software frame packing with background window generation across multiple frames.
+\item We deliver complete windows to scalar core code or to a tightly coupled custom functional unit without tying the buffer to a fixed arithmetic datapath.
+\end{itemize}
+
+The rest of the paper is organized as follows.
+Section~\ref{sec:overview} presents the main idea of the window buffer.
+Section~\ref{sec:related} reviews related work.
+Section~4 describes the window generator architecture.
+Section~\ref{sec:cpu_integration} describes the integration of the window buffer into a CPU datapath.
+Section~\ref{sec:host_interaction} describes software execution and frame scheduling.
+Section~7 reports the experimental results.
+Section~8 concludes the paper.
 
 \input{overview}
