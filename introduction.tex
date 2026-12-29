@@ -3,13 +3,13 @@
 Two-dimensional sliding-window workloads compute each output from a small neighbourhood of input values.
 They appear in image processing, computer vision, robotics perception, scientific stencils, and machine learning, including convolutional networks and, in some modern sequence and language models, attention restricted to a sliding window of nearby tokens~\cite{stencilflow2021,denzler2023casper,ferrari2023sconv,chen2016eyeriss}.
 Consecutive windows overlap heavily, so the same input elements are read many times.
-This repeated data movement is a major performance and energy bottleneck~\cite{oliveira2021damov,arteris2025movement}.
+This repeated data movement is a major performance and energy bottleneck~\cite{oliveira2021damov}.
 A window buffer is therefore needed: it is a hardware structure that retains the overlapping inputs on chip and assembles each window before computation.
 
 Because a window buffer stores those overlapping inputs on chip, the memory it uses is part of the scarce on-chip memory shared across the system.
 Window buffers, often called line buffers, have long appeared in embedded vision pipelines, signal-processing engines, and standalone spatial or field-programmable gate array (FPGA) accelerators~\cite{bailey2011embedded,dematteis2017patterns,stitt2018window}.
-When window buffering consumes a large share of that shared on-chip memory, it crowds out other data~\cite{ujjainkar2023,Kumar2022ResourcesPowerEfficientFPGA}.
-Saving on-chip memory in the window buffer frees capacity for temporary and intermediate outputs, filter or model weights, larger data tiles, and deeper processing pipelines.
+When window buffering consumes a large share of that shared on-chip memory, it crowds out other data~\cite{ujjainkar2023}.
+Using fewer on-chip memory banks in the window buffer can leave more capacity for temporary and intermediate outputs, filter or model weights, larger data tiles, and deeper processing pipelines.
 
 A low on-chip memory cost is therefore important, yet existing ways of forming two-dimensional windows each leave a major limitation.
 Spatial line buffers keep recent input rows on chip so that later windows can reuse them, and they do retain the two-dimensional overlap~\cite{stitt2018window,ujjainkar2023,tian2023}.
@@ -19,7 +19,7 @@ Single-instruction, multiple-data (SIMD) and vector software schedules can stage
 Tightly coupled systolic and multiply--accumulate coprocessors take a different path: they tie data reuse to a fixed arithmetic datapath, so two-dimensional kernels that are not multiply--accumulate kernels are left behind~\cite{genc2021gemmini,kamaleldin2026proconv,kumari2026posit}.
 
 Taken together, these limitations leave a clear gap.
-This paper addresses that gap with a compact, dynamically configurable, kernel-agnostic window buffer whose on-chip memory stays near-constant as parallelism grows and that can serve a general-purpose processor.
+This paper addresses that gap with a compact, dynamically configurable, kernel-agnostic window buffer whose on-chip memory bank count stays near-constant as parallelism grows and that can serve a general-purpose processor.
 Here kernel-agnostic means that the buffer forms windows for any sliding-window kernel and leaves the kernel computation to the processor or to a separate compute unit.
 The work has three parts.
 First, a hybrid column--row traversal, an order that moves through the input array by columns and then by rows, keeps on-chip memory bank counts near-constant as parallelism grows.
@@ -36,7 +36,7 @@ The main contributions of this work are as follows.
 These contributions are developed in the rest of the paper as follows.
 Section~\ref{sec:overview} presents the main idea of the window buffer.
 Section~\ref{sec:related} reviews related work.
-Section~4 describes the window generator architecture.
+Section~\ref{sec:architecture} describes the window buffer architecture.
 Section~\ref{sec:cpu_integration} describes the integration of the window buffer into a CPU datapath.
 Section~\ref{sec:host_interaction} describes software execution and frame scheduling.
 Section~7 reports the experimental results.

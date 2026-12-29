@@ -158,9 +158,10 @@ We set \(N = 4\) and \(K = 3\), where \(K\) is the window dimension, and we use 
 The baseline parallelism is \(P = 8\).
 The window buffer forms and delivers each raw \(K \times K\) window, and the downstream functional unit applies a unit-weight kernel---summing the pixels in each window---so that every window can be checked against the software reference for correctness.
 Here \(C_{\text{sw}}\) is the software baseline for one frame, and \(S_4 = 4 \times C_{\text{sw}} / T_4\).
-The reported \(T_4\) uses the one-cycle-per-beat vector drain \(C_{\text{drain}}/P\), following Equation~\eqref{eq:frame_work}.
+The packing time \(C_{\text{prep}}\), window-formation time \(C_{\text{dstart}}\), software baseline \(C_{\text{sw}}\), and scalar drain time \(C_{\text{drain}}\) are measured directly in cycle-accurate register-transfer level (RTL) simulation.
+The vector drain term \(C_{\text{drain}}/P\) in Equation~\eqref{eq:frame_work} is an estimate obtained by dividing the measured scalar drain time by \(P\).
+Section~\ref{subsec:exp5_vision_kernels} evaluates a vector consumer directly in simulation.
 Table~\ref{tab:host_pingpong} reports \(T_4\), \(C_{\text{sw}}\), and \(S_4\) at \(P = 8\), and at \(P = 4\) and \(P = 16\) under the same cold four-frame schedule.
-Each \(T_4\) reflects the vector drain \(C_{\text{drain}}/P\) of that run.
 
 \begin{table}[ht]
 \centering
@@ -168,9 +169,7 @@ Each \(T_4\) reflects the vector drain \(C_{\text{drain}}/P\) of that run.
 \(T_4\) uses the one-cycle-per-beat vector drain \(C_{\text{drain}}/P\).
 \(C_{\text{sw}}\) is the software baseline for one frame, and \(S_4 = 4 \times C_{\text{sw}} / T_4\).
 The \(T_4\) values at \(16 \times 16\) are rounded to the nearest cycle: 9{,}066.25 to 9{,}066, 5{,}650.5 to 5{,}651, and 5{,}115.75 to 5{,}116.
-Each \(S_4\) is computed from the unrounded \(T_4\).
-At \(P = 16\), the counter check was not counted as a pass, because the put counter records joined strips and is half the number of data-cache beats.
-The golden sums and the 32-sequence stress test nevertheless passed at \(P = 16\).}
+Each \(S_4\) is computed from the unrounded \(T_4\).}
 \label{tab:host_pingpong}
 \begin{tabular}{cccc@{\hspace{1.1em}}|@{\hspace{1.1em}}cccc}
 \toprule

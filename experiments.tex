@@ -1,18 +1,20 @@
 \section{Experimental Results}
 \label{sec:experiments}
 
-This section evaluates the window buffer along two dimensions: processor-integrated execution on the Piccolo RISC-V core (Section~\ref{sec:cpu_integration}) and hardware area scaling across window sizes and parallelism factors.
+This section evaluates the window buffer along two dimensions: processor-integrated execution on the Piccolo RISC-V core (Section~\ref{sec:cpu_integration}) and hardware use across window sizes and parallelism factors.
+The Piccolo study measures end-to-end execution and software coordination at \(P \le 16\).
+The field-programmable gate array (FPGA) study reports memory use at \(P = 512\), and logic use and clock frequency across \(P\).
 We first describe the evaluation setup.
 We then evaluate six complete two-dimensional vision kernels on Piccolo under dynamically configurable scalar and vector drain modes, complementing the four-frame ping-pong scheduling study in Section~\ref{subsec:host_experiment}.
 Next, we characterize the window buffer's unconstrained pipeline efficiency under full-rate streaming to separate intrinsic pipeline behavior from scalar-core backpressure.
-Finally, we report post-place-and-route field-programmable gate array (FPGA) synthesis area, on-chip memory, and clock-frequency scaling against a row-major reference window buffer~\cite{stitt2018window}.
+Finally, we report post-place-and-route FPGA synthesis area, on-chip memory, and clock-frequency scaling against a row-major reference window buffer~\cite{stitt2018window}.
 
 \subsection{Experimental Setup}
 \label{subsec:exp_setup}
 
 \paragraph{Processor-Integration Platform.}
-All processor-integrated experiments run in cycle-accurate Verilator register-transfer level (RTL) simulation of the window-buffer-enabled Piccolo \texttt{RV32ACIMU} core described in Section~\ref{sec:cpu_integration}~\cite{bluespec2018piccolo}.
-Bare-metal RISC-V test programs are compiled with \texttt{-O2} for the feed-path and single-frame roofline measurements and with \texttt{-O3} for the two-dimensional vision kernel baselines.
+All processor-integrated experiments run in cycle-accurate Verilator~\cite{snyder2024verilator} RTL simulation of the window-buffer-enabled Piccolo \texttt{RV32ACIMU} core~\cite{bluespec2018piccolo} described in Section~\ref{sec:cpu_integration}.
+Bare-metal RISC-V test programs are compiled with \texttt{-O2} for the four-frame ping-pong and single-frame measurements and with \texttt{-O3} for the two-dimensional vision kernel baselines.
 Execution times are measured using the RISC-V hardware cycle counter (\texttt{rdcycle}) around each timed region, with no console I/O inside the timed window.
 Internal window-buffer active and idle cycles are read through \texttt{win.stat}.
 All timed runs start from a cold 4~KiB L1 data cache, scrubbed with a 64~KiB volatile pass immediately before measurement.
@@ -133,7 +135,8 @@ Efficiency therefore falls to 76.56\% on the \(16 \times 16\) frame, 71.60\% on 
 
 To evaluate how the window buffer's hardware area and on-chip memory scale with window size \(K\) and parallelism \(P\), we compare PPnR FPGA synthesis results against the row-major reference window buffer~\cite{stitt2018window}.
 Table~\ref{tab:combined} reports LUT and FF utilization across \(K \in \{3, 5, 7, 9\}\) and \(P\) from 2 to 512, together with the ratio \(\text{Ours}/\text{Ref}\) where values below \(1.00\) indicate lower resource usage than the reference.
-Table~\ref{tab:bram_saving} compares on-chip BRAM usage at \(P = 512\) for a \(1024 \times 1024\) 8-bit image.
+Table~\ref{tab:bram_saving} compares on-chip BRAM bank usage at \(P = 512\) for a \(1024 \times 1024\) 8-bit image, and Table~\ref{tab:freq_scaling} reports post-place-and-route maximum clock frequency across \(P = 1\) through \(512\).
+Consistent with Section~\ref{subsec:storage_organization}, these standalone FPGA synthesis measurements evaluate the window buffer assuming that input already arrives in hybrid traversal order.
 
 \begin{table}[t]\scriptsize
 \centering
@@ -231,16 +234,18 @@ Table~\ref{tab:bram_saving} compares on-chip BRAM usage at \(P = 512\) for a \(1
 
 Three clear trends emerge from Tables~\ref{tab:combined}--\ref{tab:freq_scaling}:
 \begin{enumerate}
-    \item \textbf{Compact logic at low \(P\), and lower logic than the reference at scale.}
+    \item \textbf{Compact logic at low \(P\), and lower LUT usage than the reference at scale.}
     At the Piccolo integration point (\(K = 3\), \(P = 8\)), the window buffer uses only 1{,}195~LUTs and 3{,}600~FFs.
     At small \(P\) and small \(K\) (for example, \(P = 2\), \(3 \times 3\)), the merge unit adds a modest logic overhead relative to the reference (\(1.44\times\) LUTs and \(2.68\times\) FFs), though the absolute footprint remains small.
-    As \(P\) or \(K\) grows, this ratio reverses: at \(P = 512\), our design uses \(0.81\times\) LUTs and \(0.66\times\) FFs of the reference for \(7 \times 7\) windows, and \(0.69\times\) LUTs and \(0.63\times\) FFs for \(9 \times 9\) windows.
+    At larger \(P\) and \(K\), our design uses fewer LUTs than the reference. At \(P = 512\), it uses \(0.97\times\) the LUTs of the reference for \(5 \times 5\) windows, \(0.81\times\) for \(7 \times 7\), and \(0.69\times\) for \(9 \times 9\).
 
-    \item \textbf{Orders-of-magnitude on-chip memory savings.}
-    Because hybrid column--row traversal ties on-chip storage to window overlap rather than \(P\) (Section~\ref{sec:overview}), BRAM usage stays near-constant while the row-major reference grows linearly with \(P\).
-    At \(P = 512\), our design uses 4 to 15~BRAM blocks compared to 515 to 1{,}133~BRAM blocks in the reference---a \(75.53\times\) to \(128.75\times\) reduction in on-chip memory across \(3 \times 3\) through \(9 \times 9\) windows.
+    \item \textbf{Substantially fewer BRAM banks at high parallelism.}
+    As modeled in Section~\ref{subsec:storage_organization}, hybrid column--row traversal stores the same \((K-1) \cdot I_c \cdot d\) overlap bits in a narrow, deep logical memory rather than splitting them across wide, shallow row buffers.
+    At \(P = 512\), our design uses 4 to 15~BRAM blocks compared to 515 to 1{,}133~BRAM blocks in the row-major reference (Table~\ref{tab:bram_saving}). This is a BRAM reduction of \(75.53\times\) to \(128.75\times\) across \(3 \times 3\) through \(9 \times 9\) windows.
+    If shallow reference buffers were instead held in logic, the BRAM gap would shrink and logic use would rise.
 
     \item \textbf{Stable synthesis frequency up to \(P = 512\).}
     Table~\ref{tab:freq_scaling} shows that the window buffer runs at 286~MHz for \(P = 1\), holds a flat 250~MHz from \(P = 2\) through \(P = 64\), and still closes timing at 200~MHz up to \(P = 512\).
     Scaling to high parallelism therefore does not collapse clock frequency despite the wider merge tree.
+    At \(P = 512\) and 200~MHz with 8-bit pixels, supplying one \(P\)-element strip per cycle requires 102.4~GB/s for the input alone. This bandwidth is within the range offered by high-bandwidth memory (HBM) FPGAs.
 \end{enumerate}

@@ -9,16 +9,17 @@ A window buffer keeps the input values that later windows reuse, and it forms th
 In this setting, a window buffer is a line buffer that holds the previous rows of a streamed image, so that each new element can complete a window.
 
 Bailey shows that a \(K \times K\) filter needs \(K-1\) full row buffers~\cite{bailey2011embedded}.
-Stitt et al.\ store complete rows and replicate the window pipeline, so the number of memory banks grows with the number of windows formed per cycle~\cite{stitt2018window,stitt2018scalable}.
+Stitt et al.\ store complete rows and replicate the window pipeline, so the number of memory banks grows with the number of windows formed per cycle~\cite{stitt2016parallel,stitt2018window}.
 SWIM spreads window formation across FPGA block memories, and its memory use grows with the window height~\cite{wong2017swim}.
 D-SWIM changes the image size at run time, but it still stores full-width lines~\cite{shi2019}.
 Kyriakos et al.\ form windows with one shift register per image row~\cite{kyriakos2022}.
 AoCStream keeps the \(K-1\) rows of each convolution, and its storage grows with the image width~\cite{kang2022,kang2023sensors}.
-Chi and Cong reduce repeated stencil computation, while the buffer underneath remains a conventional line buffer~\cite{chi2020}.
-ImaGen packs several line buffers into one memory block to reduce unused on-chip memory~\cite{ujjainkar2023}.
+SODA optimizes data reuse for parallel stencil computations on FPGAs~\cite{chi2018soda}. Chi and Cong reduce repeated stencil computation, while the buffer underneath remains a conventional line buffer~\cite{chi2020}.
 SASA balances on-chip buffering against off-chip bandwidth, and it still keeps row buffers~\cite{tian2023}.
+ImaGen packs several line buffers into one memory block to reduce unused on-chip memory~\cite{ujjainkar2023}.
+Unified Buffer provides a shared memory abstraction for compiling image processing and machine learning applications to accelerators~\cite{liu2023unified}.
 Mayer et al.\ tile FPGA stencils and fill stencil-specific buffers with wide bursts~\cite{mayer2024}.
-FlowPix maps image pipelines onto an FPGA overlay that also forms windows from stored rows~\cite{flowpix2023}.
+FlowPix maps image pipelines onto an FPGA overlay that also forms windows from stored rows~\cite{flowpix2023}. Our window buffer complements FlowPix by also serving a general-purpose processor.
 
 \paragraph{Where we differ.}
 These designs keep \(K-1\) full rows, and forming more windows per cycle adds memory banks. Our hybrid traversal keeps only the \(K-1\) overlapping elements of each column, so the stored overlap does not grow with that parallelism. The same buffer can also sit beside a processor, rather than only inside a spatial accelerator.
@@ -47,18 +48,26 @@ The RISC-V vector extension provides a wide register file for this purpose~\cite
 Vicuna, Ara, Saturn, and Spatz are vector processors that can run this kind of schedule~\cite{platzer2021vicuna,cavalcante2020ara,zhao2024saturn,cavalcante2022spatz}.
 NEON, the Scalable Vector Extension, and AVX-512 support the same pattern on ARM and x86~\cite{arm2013neon,stephens2017sve,intel2024sdm,georganas2018anatomy}.
 The usual schedule keeps \(K\) rows in vector registers and uses slide or gather operations to align each window.
-SLIDEX lets a SIMD pipeline treat vector registers as overlapping windows~\cite{taranco2023slidex,taranco2024slidex}.
 
 \paragraph{Where we differ.}
 Software line buffers spend vector registers on the stored rows, and a scalar core has no such registers to spare. Our window buffer keeps the overlap in on-chip memory beside the core, so both scalar and vector cores can use it.
+
+\subsection{Hardware Vector ISA Extensions for Sliding Windows}
+\label{sec:related:slidex}
+
+SLIDEX is a vector instruction set extension with hardware support for sliding windows~\cite{taranco2023slidex,taranco2024slidex}.
+
+\paragraph{Where we differ.}
+SLIDEX processes one-dimensional sliding windows within a vector processor. Our window buffer retains two-dimensional overlap beside the L1 data cache and delivers complete \(K \times K\) windows to either a scalar or a vector consumer.
 
 \subsection{Tightly Coupled RISC-V Coprocessors and Systolic MAC Accelerators}
 \label{sec:related:mac}
 
 Beside a processor core, the nearby storage is often a scratchpad that feeds a multiply--accumulate array, and window formation is tied to that array.
 
+The Convolution Engine adds specialized convolution support to a processor to balance efficiency and flexibility~\cite{qadeer2013convolution}.
 Gemmini generates a systolic array with a scratchpad and a data-movement engine~\cite{genc2021gemmini}.
-ProCon-V attaches a systolic convolution engine to a RISC-V core and builds windows with a hardware \texttt{im2col} step~\cite{kamaleldin2026proconv}.
+ProCon-V attaches a systolic convolution engine to a RISC-V core and builds windows with a hardware \texttt{im2col} step~\cite{kamaleldin2026proconv}, and SPOTS similarly pairs a hardware \texttt{im2col} unit with a systolic matrix-multiplication array for sparse convolutional neural networks~\cite{soltaniyeh2022spots}.
 POSIT-FMA-CNN adds instructions that fuse multiply--accumulate, activation, and pooling~\cite{kumari2026posit}.
 The Rocket Custom Coprocessor interface and the Core-V eXtension Interface standardise how such a unit attaches to a core~\cite{asanovic2016rocket,openhw2024cvxif}.
 
@@ -102,7 +111,7 @@ L1/Mem intake is the steady-state number of times a typical interior element is 
 \textbf{L1/Mem Intake per Pixel} &
 \textbf{Kernel-Agnostic Compute} &
 \textbf{Storage Scaling vs.\ \(P\)} &
-\textbf{Key Advantage of This Work} \\
+\textbf{Design Contrast with This Work} \\
 \midrule
 Classic FPGA line buffers
 & Spatial FPGA fabric

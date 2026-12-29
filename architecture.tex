@@ -2,7 +2,7 @@
 \section{Window Buffer Architecture}
 \label{sec:architecture}
 
-This section describes the architecture of the proposed window buffer. As in Section~\ref{sec:overview}, the parameter $P$ is the number of windows delivered per cycle, which sets the steady-state input rate to $P$ elements per cycle. We focus on \emph{unit-stride traversal}, where each window advances by one element at a time. The design can support arbitrary strides, though larger strides reduce data reuse between adjacent windows.
+This section describes the architecture of the proposed window buffer. As in Section~\ref{sec:overview}, the parameter $P$ is the number of windows delivered per cycle, which sets the steady-state input rate to $P$ elements per cycle. We focus on \emph{unit-stride traversal}, where each window advances by one element at a time. This paper does not consider larger strides.
 
 The window buffer consists of two main components: a \emph{memory module} and a \emph{merge unit}. The memory module uses dual-ported on-chip memory to build \emph{aggregate vectors} from the incoming stream. Each aggregate vector holds the column elements shared by $P$ overlapping vertical windows spaced at stride one. For example, with $K=3$ and $P=3$, the aggregate vector $[1, 2, 3, 4, 5]$ contains the three column vectors $[1, 2, 3]$, $[2, 3, 4]$, and $[3, 4, 5]$. The merge unit reads each aggregate vector from the memory module, separates it into $P$ column vectors of length $K$, and assembles those columns over $K$ consecutive cycles to output $P$ complete $K\times K$ windows. In the example above, reading three consecutive aggregate vectors produces three $3\times 3$ windows after three cycles. The window buffer is dynamically configurable at runtime through an 8-bit \emph{kernel register}, which sets the window dimension $K$, and a 16-bit \emph{width register}, which sets the slice width $I_c$. Its operation depends only on the slice width $I_c$ and not on the slice height.
 
@@ -46,3 +46,8 @@ The SHOR tree produces only the vertical columns of the windows. To form complet
 \caption{Internal architecture of the merge unit, showing the tree of Shift-and-OR (SHOR) blocks. Each level merges adjacent vectors using controlled shift and OR operations.}
 \label{fig:shortree2}
 \end{figure}
+
+\subsection{Boundary Handling and Valid-Mode Windowing}
+\label{subsec:boundary_handling}
+
+The window buffer withholds output until $K-1$ rows are buffered and during the first $K-1$ columns of each sweep. It therefore implements \emph{valid-mode} windowing and emits only complete interior $K \times K$ windows. If an application requires padded windows, it can pad the input slice before sending it to the buffer.

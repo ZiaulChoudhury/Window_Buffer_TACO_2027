@@ -39,7 +39,7 @@ Stage~3 writeback is unchanged.
 
 We use Piccolo's registers to bring the window buffer into its datapath.
 The window buffer is general-purpose because its window formation is dynamically configurable.
-The configuration sets the window dimensions, the slice width, the parallelism \(P\), and the stride for each frame.
+The configuration sets the window dimensions, the slice width, and the parallelism \(P\) for each frame.
 The window buffer forms raw windows for that configuration and does not compute on them.
 The drain mode that delivers these windows is also dynamically configurable: scalar code on Piccolo reads them in scalar drain mode, and a tightly coupled custom functional unit receives them in vector drain mode.
 
@@ -49,7 +49,7 @@ All four use the R-type \texttt{custom-0} opcode \texttt{0x0B}, and \texttt{func
 \begin{table}[H]
 \centering
 \footnotesize
-\caption{Custom RISC-V instructions used to configure, feed, and drain the window buffer. Each is an R-type instruction with opcode \texttt{custom-0} (\texttt{0x0B}).}
+\caption{Custom RISC-V instructions used to configure, feed, and drain the window buffer. Each is an R-type instruction with opcode \texttt{custom-0} (\texttt{0x0B}). Unused \texttt{funct3} encodings (\texttt{001}, \texttt{100}, \texttt{110}, \texttt{111}) are reserved.}
 \label{tab:win_c2_isa}
 \begin{tabular}{@{}lllp{7.2cm}@{}}
 \toprule
@@ -87,7 +87,7 @@ When \texttt{winQ} fills, backpressure propagates upstream and throttles the fee
 
 The registers that take part in these operations are registers of Piccolo.
 For \texttt{win.start}, \texttt{rs1} holds the base address of the feed, and \texttt{rs2} holds the beat count of the frame as the number of packed 64-bit beats.
-\texttt{rg\_win\_mem\_addr}, added to Stage~2, holds the address of the outstanding data-cache load of the window buffer.
+An internal address register added to Stage~2 holds the address of the outstanding data-cache load of the window buffer.
 
 \subsection{Memory-Hierarchy Placement, Feed Path, and Drain Path}
 \label{subsec:mem_placement}
@@ -111,10 +111,10 @@ Because the L1 data cache accepts one outstanding request, this arbiter time-mul
 When the cache returns a 64-bit beat for a window-buffer request, the arbiter routes that word directly back to the window buffer rather than to Stage~3, bypassing the general-purpose register file completely and pausing automatically whenever downstream backpressure occurs.
 Because each 32-byte cache line holds four consecutive 64-bit beats, a miss on the first beat brings the full block into the L1 data cache, and the remaining three beats of that line are served as cache hits unless evicted by a conflicting processor access.
 Non-memory instructions do not contend for the data-cache port and continue executing concurrently without being stalled by the background stream.
-Each returning 64-bit beat enters a four-entry buffer of 64-bit beats inside the window buffer, which serves as the elastic decoupling boundary between variable-latency cache responses (hits and misses) and the consumption rate of the line buffer.
+Each returning 64-bit beat enters a four-entry buffer of 64-bit beats inside the window buffer, which serves as the elastic decoupling boundary between variable-latency cache responses (hits and misses) and the consumption rate of the memory module.
 The window buffer issues the next data-cache request only while fewer than two beats are buffered, so the lag of the registered request cannot overflow the buffer and downstream backpressure pauses fetches cleanly without dropping beats.
 The same buffer also joins successive beats of one column when a band is taller than one beat.
-The beats then pass through the line buffer and the window merge, which produce the windows.
+The beats then pass through the memory module and the merge unit, which produce the windows.
 
 \paragraph{Output drain path.}
 The window merge produces up to \(P\) windows in one output beat.

@@ -44,7 +44,7 @@ The two traversals organize the retained elements differently in on-chip memory.
 N_{\text{bank}} = \min_{\text{mode}} \left\lceil \frac{W}{W_{\text{mode}}} \right\rceil \times \left\lceil \frac{D}{D_{\text{mode}}} \right\rceil,
 \label{eq:nbank}
 \end{equation}
-where the minimum ranges over the width--depth configurations $(W_{\text{mode}}, D_{\text{mode}})$ that the bank supports. The first factor counts the banks placed side by side to obtain the required word width, and the second counts the banks cascaded to obtain the required depth. A memory whose words are wider than any configuration is split across several banks, and a memory that is shallower than the chosen configuration leaves part of each bank unused.
+where the minimum ranges over the width--depth configurations $(W_{\text{mode}}, D_{\text{mode}})$ that the bank supports. The first factor counts the banks placed side by side to obtain the required word width, and the second counts the banks cascaded to obtain the required depth. A memory whose words are wider than any configuration is split across several banks, and a memory that is shallower than the chosen configuration leaves part of each bank unused. The model counts banks of a fixed-capacity on-chip memory and excludes storage in logic or registers.
 
 \subsubsection{Row-Major Traversal}
 
@@ -61,7 +61,7 @@ where $I_c$ is assumed to be divisible by $P$. These rows are read together, so 
 N_{\text{row}} = (K-1) \times \min_{\text{mode}} \left\lceil \frac{W_{\text{row}}}{W_{\text{mode}}} \right\rceil \times \left\lceil \frac{D_{\text{row}}}{D_{\text{mode}}} \right\rceil.
 \label{eq:nrow}
 \end{equation}
-The row buffers therefore need $K-1$ read ports and $K-1$ write ports per cycle. As $P$ grows, each row buffer becomes wider and shallower, and a shallower buffer can leave part of each bank unused.
+Each of the $K-1$ row buffers has its own read and write port, so together they need $K-1$ read ports and $K-1$ write ports per cycle. As $P$ grows, each row buffer becomes wider and shallower, and a shallower buffer can leave part of each bank unused.
 
 \subsubsection{Hybrid Column--Row Traversal}
 
@@ -90,3 +90,8 @@ Both organizations hold $(K-1) \cdot I_c \cdot d$ bits. The hybrid organization 
 As $P$ grows, the overlap kept in on-chip memory stays the same size. The registers that form the windows do grow with $P$, but they hold only $O((K+P)\,d)$ bits. That is small next to the $(K-1)\cdot I_c\cdot d$ bits of the stored overlap. If $K$, $d$, and $I_c$ stay fixed, a larger $P$ does not change the hybrid bank count $N_{\text{hyb}}$. The row-major bank count $N_{\text{row}}$ does grow, once $P\cdot d$ is wider than the widest bank, or once $I_c/P$ is shallower than the depth of the chosen bank.
 
 For example, consider an FPGA block RAM. A bank holds 18 or 36~Kb and can be organized as $18~\text{bits} \times 2048$, $36~\text{bits} \times 1024$, or $72~\text{bits} \times 512$. Fix $I_c = 1024$, $K = 3$, and $d = 8$, and vary only $P$. The hybrid memory is $16$ bits wide and $1024$ entries deep, and it uses one bank at every $P$. The two row-major rows are stored separately. At $P = 2$, each row is $16$ bits wide and $512$ entries deep, so row-major storage uses two banks. At $P = 8$, each row is $64$ bits wide and $128$ entries deep, which still fits in one bank, so the count remains two. At $P = 16$, each row is $128$ bits wide and $64$ entries deep. This width is more than $72$ bits, so each row takes two banks, and row-major storage uses four banks.
+
+\paragraph{Input-layout trade-off.}
+The hybrid traversal requires input to arrive as vertical strips of $P$ rows, moving across the columns of one sweep before starting the next.
+Raster-ordered input requires conversion, either on the fly with up to about $P \cdot I_c \cdot d$ bits of staging (more than the stored overlap when $P > K-1$) or in software at the cost measured in Section~\ref{sec:experiments}.
+The bank savings are best used when input already arrives in this order, and the conversion cost is shared when a converted frame is reused.
