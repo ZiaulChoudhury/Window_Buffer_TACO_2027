@@ -87,9 +87,30 @@ Both organizations hold $(K-1) \cdot I_c \cdot d$ bits. The hybrid organization 
 \item \textbf{Larger windows widen one word.} The factor $K-1$ is part of the word width, not a count of separate buffers. A larger window makes the word of one memory wider, instead of adding buffers and ports.
 \end{enumerate}
 
-As $P$ grows, the overlap kept in on-chip memory stays the same size. The registers that form the windows do grow with $P$, but they hold only $O((K+P)\,d)$ bits. That is small next to the $(K-1)\cdot I_c\cdot d$ bits of the stored overlap. If $K$, $d$, and $I_c$ stay fixed, a larger $P$ does not change the hybrid bank count $N_{\text{hyb}}$. The row-major bank count $N_{\text{row}}$ does grow, once $P\cdot d$ is wider than the widest bank, or once $I_c/P$ is shallower than the depth of the chosen bank.
+As $P$ grows, the overlap kept in on-chip memory stays the same size. The registers that form the windows do grow with $P$: the previous $K-1$ columns of a strip take about $(P+K-1)(K-1)d$ bits. These registers are small next to the $(K-1)\cdot I_c\cdot d$ bits of the stored overlap when $P$ is much smaller than $I_c$. If $K$, $d$, and $I_c$ stay fixed, a larger $P$ does not change the hybrid bank count $N_{\text{hyb}}$. The row-major bank count $N_{\text{row}}$ does grow, once $P\cdot d$ is wider than the widest bank, or once $I_c/P$ is shallower than the depth of the chosen bank.
 
-For example, consider an FPGA block RAM. A bank holds 18 or 36~Kb and can be organized as $18~\text{bits} \times 2048$, $36~\text{bits} \times 1024$, or $72~\text{bits} \times 512$. Fix $I_c = 1024$, $K = 3$, and $d = 8$, and vary only $P$. The hybrid memory is $16$ bits wide and $1024$ entries deep, and it uses one bank at every $P$. The two row-major rows are stored separately. At $P = 2$, each row is $16$ bits wide and $512$ entries deep, so row-major storage uses two banks. At $P = 8$, each row is $64$ bits wide and $128$ entries deep, which still fits in one bank, so the count remains two. At $P = 16$, each row is $128$ bits wide and $64$ entries deep. This width is more than $72$ bits, so each row takes two banks, and row-major storage uses four banks.
+Table~\ref{tab:soda_sasa_comparison} compares our hybrid buffer with SODA~\cite{chi2018soda} and SASA~\cite{tian2023}, two frameworks that generate FPGA accelerators for stencils. We consider block RAM in which each bank holds 36~Kb and can be organized as $18~\text{bits} \times 2048$, $36~\text{bits} \times 1024$, or $72~\text{bits} \times 512$. The three designs store about the same number of bits; they differ in the number of banks.
+
+SODA splits its storage into up to $P(K-1)$ narrow buffers, each one element wide. Following SODA, we place buffers of 1024 bits or less in logic. SASA uses $K-1$ buffers whose shape is essentially the same as that of the row-major buffers above. In the last row, for example, each of SASA's eight buffers is 512 bits wide and 63 entries deep. The widest bank configuration is 72 bits, so each of these buffers takes eight banks and leaves most of each bank unused. Our buffer combines the overlap into one memory that is 64 bits wide and 4096 entries deep, and it uses eight banks in total.
+
+\begin{table}[H]
+\centering
+\small
+\setlength{\tabcolsep}{5pt}
+\caption{Comparison of on-chip buffers for one stencil stage with $d=8$. All bank counts, including ours, are estimates from Equation~(\ref{eq:nbank}). Our estimate assumes input in hybrid column--row order, whereas SODA and SASA read input in row-major order.}
+\label{tab:soda_sasa_comparison}
+\begin{tabular}{ccccccc}
+\toprule
+& & & & \multicolumn{3}{c}{Banks} \\
+\cmidrule(l){5-7}
+$I_c$ & $K$ & $P$ & Overlap (Kb) & Ours & SASA & SODA \\
+\midrule
+1024 & 3 & 2  & 16  & 1 & 2 & 4 \\
+4096 & 5 & 16 & 128 & 4 & 8 & 64 \\
+4096 & 9 & 64 & 256 & 8 & 64 & 0 ($\approx$256~Kb in logic) \\
+\bottomrule
+\end{tabular}
+\end{table}
 
 \paragraph{Input-layout trade-off.}
 The hybrid traversal requires input to arrive as vertical strips of $P$ rows, moving across the columns of one sweep before starting the next.
