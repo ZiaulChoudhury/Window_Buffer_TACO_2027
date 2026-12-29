@@ -1,139 +1,46 @@
 \section{Experimental Results}
-In this section, we first evaluate the scalability of the line buffer. We then provide performance comparisons between our design and \cite{stitt2018window} that uses row-major buffering, in addition to performance projections for convolutional neural nets namely AlexNet and VGG-16 networks. 
+\label{sec:experiments}
 
+This section evaluates the window buffer along two dimensions: processor-integrated execution on the Piccolo RISC-V core (Section~\ref{sec:cpu_integration}) and hardware area scaling across window sizes and parallelism factors.
+We first describe the evaluation setup.
+We then evaluate six complete two-dimensional vision kernels on Piccolo under dynamically configurable scalar and vector drain modes, complementing the four-frame ping-pong scheduling study in Section~\ref{subsec:host_experiment}.
+Next, we characterize the window buffer's unconstrained pipeline efficiency under full-rate streaming to separate intrinsic pipeline behavior from scalar-core backpressure.
+Finally, we report post-place-and-route field-programmable gate array (FPGA) synthesis area, on-chip memory, and clock-frequency scaling against a row-major reference window buffer~\cite{stitt2018window}.
 
+\subsection{Experimental Setup}
+\label{subsec:exp_setup}
 
-\iffalse
-\begin{figure}
-\centering
- \includegraphics[scale=0.6]{figures/FrequencyScaling.eps}
-\caption{Comparing the Frequency attained by our line buffer design at various replication factors.}    
-\label{fig:fre_scaling}
-\end{figure}
-\fi
+\paragraph{Processor-Integration Platform.}
+All processor-integrated experiments run in cycle-accurate Verilator register-transfer level (RTL) simulation of the window-buffer-enabled Piccolo \texttt{RV32ACIMU} core described in Section~\ref{sec:cpu_integration}~\cite{bluespec2018piccolo}.
+Bare-metal RISC-V test programs are compiled with \texttt{-O2} for the feed-path and single-frame roofline measurements and with \texttt{-O3} for the two-dimensional vision kernel baselines.
+Execution times are measured using the RISC-V hardware cycle counter (\texttt{rdcycle}) around each timed region, with no console I/O inside the timed window.
+Internal window-buffer active and idle cycles are read through \texttt{win.stat}.
+All timed runs start from a cold 4~KiB L1 data cache, scrubbed with a 64~KiB volatile pass immediately before measurement.
+Every hardware run is verified bit-exact against a scalar RISC-V software reference.
 
-Figure~\ref{fig:fre_scaling} presents the maximum clock frequency attained by our window generator architecture, as evaluated using Vivado version 2025.1 after synthesis, placement, and routing on a Virtex-7-690t FPGA. The results focus on $3 \times 3$ windows and image sizes of $2048 \times 2048$, with comparable frequencies obtained for other window and image dimensions.
-
-Across different replication factors, our line buffer design demonstrates strong scalability. The synthesis frequency remains nearly constant at $250$~MHz for replication factors up to $64$. As replication increases beyond this threshold, the frequency gradually declines yet stays above $200$~MHz even with $512$ parallel pipelines. The maximum achievable memory bandwidth of the design reaches $336$~GB/s, underscoring its capability to fully exploit increased off-chip bandwidth in current and future FPGA systems.
-
-
-%\input{tables/utilization}
-%\input{tables/utilization_improvement}
-\input{tables/combined2}
-\input{tables/bram_saving}
-%\input{tables/generic_design}
-
-\iffalse
-\begin{figure}
-\centering
- \includegraphics[scale=0.6]{figures/LUT_comparison.eps}
-\caption{Comparing the relative increase in LUTs between the FPGA 2018 design and Ours.}    
-\label{fig:lut_comp}
-\end{figure}
-
-\begin{figure}
-\centering
- \includegraphics[scale=0.6]{figures/BRAM_comparison.eps}
-\caption{Comparing the relative increase in BRAM between the FPGA 2018 design and Ours.}    
-\label{fig:bram_comp}
-\end{figure}
-\fi
-
-Table~\ref{tab:combined} presents the utilization of lookup tables (LUTs), flip-flops (FFs), and block RAMs (BRAMs) across multiple parallelism factors for three window sizes: 3$\times$3, 5$\times$5, and 7$\times$7. The numbers in parentheses indicate the relative growth factor with respect to a reference design ($\frac{\text{ours}}{\text{reference}}$), where values less than~1 signify that our design consumes fewer resources than the reference. Lower values correspond to greater savings, highlighting the efficiency of our approach across different configurations. 
-
-Several important trends emerge from the data. Moving from top to bottom in Table~\ref{tab:combined}, corresponding to increasing parallelism factors, LUT and FF usage grows roughly in proportion to the number of parallel instances and window dimensions. At smaller kernel sizes and lower parallelism factors, our design exhibits a increase in LUT and FF consumption compared to the reference. For instance, at a parallelism factor of 2 for the 3$\times$3 kernel, the LUT and FF ratios are approximately 1.44$\times$ and 2.68$\times$, respectively, indicating an overhead in logic resources. However, this increase is marginal considering the absolute resource footprint and, importantly, it diminishes rapidly as we scale up either the kernel size or the parallelism factor. Beyond moderate parallelism levels, the trend reverses entirely—our design begins to outperform the reference in both LUT and FF usage. For example, at a parallelism factor of 512 and a 7$\times$7 kernel, LUT and FF usage drop to 0.69$\times$ and 0.63$\times$ that of the reference, respectively, indicating clear gains in logic efficiency at scale. Table~\ref{tab:bram_saving} emphasizes the memory efficiency of our approach. While the relative increase in LUTs and FFs at small configurations is minor, the BRAM savings are extraordinary. For instance, for a 9$\times$9 kernel at $P=512$, our design consumes only 15 BRAM blocks compared to 1133 blocks in the reference—a reduction of over 75$\times$. Even for smaller kernels such as 3$\times$3 and 5$\times$5, the BRAM reduction exceeds 90$\times$, demonstrating the remarkable efficiency of our memory organization.
-
-These results reveal a fundamental trade-off that works strongly in our favor: by accepting a slight LUT/FF overhead at small parallelism factors, we achieve massive reductions in BRAM consumption—orders of magnitude larger in impact. Moreover, as parallelism and kernel size increase, the logic overhead vanishes and our design surpasses the reference across all three resource types. This demonstrates that the proposed architecture attains superior scalability and balance between computation and memory, optimizing on-chip storage without compromising logic efficiency.
-
-
-
-\iffalse
-\begin{figure}
-\centering
- \includegraphics[scale=0.6]{figures/ExecutionTime.eps}
-\caption{The execution time scaling with replication factors ranging from 1 through 512.}    
-\label{fig:fre_execution}
-\end{figure}
-
-\begin{figure}
-\centering
- \includegraphics[scale=0.8]{figures/Execution_kernel.eps}
-\caption{2D convolution execution times for different kernel and for a 1024x1024 image.}    
-\label{fig:exec_time}
-\end{figure}
-\fi
-
-\begin{figure}[t]
-\centering
-\begin{minipage}{0.48\textwidth}
-    \centering
-    \includegraphics[width=\linewidth]{figures/FrequencyScaling.eps}
-    \caption{Comparing the Frequency attained by our line buffer design at various replication factors.}    
-    \label{fig:fre_scaling}
-\end{minipage}
-\hfill
-\begin{minipage}{0.48\textwidth}
-    \centering
-    \includegraphics[width=\linewidth]{figures/ExecutionTime.eps}
-    \caption{The execution time scaling with replication factors ranging from 1 through 512.}    
-    \label{fig:fre_execution}
-\end{minipage}
-\end{figure}
-
-\subsection{Performance Evaluation}
-\textbf{Experimental Setup:} 
-We synthesize a kernel-agnostic version of our window generator at 250 MHz (beyond $P=64$ we synthesise at 200 MHz) and operate it with a data rate of 16 bytes/cycle in both the read and write directions. This results in a combined throughput of 32 bytes/cycle. Consequently, the overlay achieves a peak bandwidth of 8.0 GB/s, corresponding to 4.0 GB/s in each direction. We run the design on a Virtex7-690t FPGA. The Virtex7-690t FPGA is a standalone FPGA with 3600 DSP blocks and 6.4 MB of on-chip BRAM. It is connected to an Intel Core-i5 processor through a PCIe-8x link. The code running on the CPU streams input using PCIe to our overlay using the Xillybus PCIe core (\url{http://xillybus.com/doc/revision-b-xl}). The ideal data bandwidth of the core operating on the Virtex-7 device with 8x Gen3 lanes, utilizing the Gen3 Integrated Block for PCI Express v3.0, can be expected to reach 6.4 GB/s each direction (read from host and write to host), see \url{http://xillybus.com/doc/xillybus-bandwidth}. We use Bluespec System Verilog (BSV) \cite{Nikhil:2009:BLU:1862876.1862877} to design our hardware. All the reported hardware characteristics of the design are obtained from Post Place and Route (PPnR) in the Vivado Design Suite version 2025.1. 
-
-
-
-This section explores the traditional use cases of employing one filter per image, utilizing kernel sizes ranging from 3×3 to 9×9, in conjunction with images spanning dimensions from 256×256 to 2048×2048. All instances incorporate inseparable kernels to illustrate worst-case performances, and the colour channels are standardized at 8 bits. We coupled the window generator with an array of convolution blocks, matching the parallelism factor. The enhancements in FPGA execution time are showcased in Figure~\ref{fig:fre_execution}, illustrating different levels ofparallelism for a 3×3 kernel on a 2048×2048 image with 8-bit colour channels. Similar trends were observed for various window and image sizes. The results indicate nearly perfect performance improvements initially, with each replication achieving a 1.99× speedup over the preceding replication level. However, with 32 replications, the improvement decreased to 1.18× due to the exhaustion of memory bandwidth. Notably, there was no improvement with 64 replications, and this trend emerged as the primary performance bottleneck for almost all the presented results.
-
-\vspace{-0.02in}
-\subsection{Pipeline Efficiency Analysis}
-\label{sec:pipeline_efficiency}
-We measure the pipeline efficiency of the window generator across representative benchmarks drawn from both image processing and deep neural network workloads. The efficiency metric represents the ratio of active computation cycles to the total execution cycles, providing a measure of how effectively the hardware is utilized under varying computational characteristics. Table~\ref{tab:pipeline_efficiency_summary} presents this data. 
-
-\begin{table}[h!]
-\centering
-\caption{Representative Pipeline Efficiency Data}
-\label{tab:pipeline_efficiency_summary}
-\begin{tabular}{lccc}
-\toprule
-\textbf{Algorithm / Network} & \textbf{Image (W$\times$H$\times$D)} & \textbf{K} & \textbf{Efficiency} \\
-\midrule
-Gaussian Blur & 1920$\times$1080$\times$3 & 3  & 99.7\% \\
-Gaussian Blur & 1920$\times$1080$\times$3 & 11 & 98.6\% \\
-Generic Filter (8K) & 7680$\times$4320$\times$3 & 5 & 99.9\% \\
-Generic Filter (Mobile) & 720$\times$480$\times$3 & 5 & 98.6\% \\
-AlexNet--Conv1 & 227$\times$227$\times$3 & 11 & 91.4\% \\
-AlexNet--Conv3 & 13$\times$13$\times$256 & 3 & 71.6\% \\
-VGG16--Conv1\_1 & 224$\times$224$\times$3 & 3 & 98.2\% \\
-VGG16--Conv5\_3 & 14$\times$14$\times$512 & 3 & 73.5\% \\
-\bottomrule
-\end{tabular}
-\end{table}
-
-The experimental results reveal three clear efficiency trends. First, \textbf{kernel size} influences throughput marginally: smaller kernels sustain slightly higher efficiency due to shorter warm-up and reduced reuse latency. For instance, in the Gaussian Blur benchmark, the efficiency decreases from 99.7\% (3$\times$3) to 98.6\% (11$\times$11). This confirms that pipeline stalls grow with kernel complexity but remain negligible for most practical filter sizes. Second, \textbf{image resolution} has a pronounced effect on utilization. The Generic Filter achieves 98.6\% for a 720$\times$480 image but rises to 99.9\% for an 8K input. Larger images keep the pipeline continuously occupied, amortizing initialization costs and demonstrating that throughput approaches its theoretical maximum under high-volume data streams. Finally, \textbf{CNN layer depth} strongly impacts efficiency due to decreasing tensor dimensions in deeper layers. For both AlexNet and VGG16, early convolutional layers (e.g., 224$\times$224$\times$3) maintain over 90--98\% utilization, whereas deeper layers with smaller feature maps (e.g., 14$\times$14$\times$512) drop to around 70--73\%. This behavior arises from reduced data parallelism and shorter streaming windows, leading to partial underutilization of the pipeline stages.
-
-
-
-    
+\paragraph{Hardware Area Synthesis Platform.}
+To quantify logic area and on-chip memory scaling independently of Piccolo's fixed scalar core, we synthesize the Bluespec SystemVerilog (BSV) window buffer in Xilinx Vivado~2025.1 through post-place-and-route (PPnR) targeting a Virtex-7-690t FPGA.
+We measure lookup tables (LUTs), flip-flops (FFs), block RAMs (BRAMs), and maximum clock frequency for window sizes \(K \times K\) with \(K \in \{3, 5, 7, 9\}\) and parallelism factors \(P\) from 1 to 512, comparing logic and memory resources directly against the row-major reference window buffer~\cite{stitt2018window}.
+All FPGA measurements in this paper are restricted to hardware resource and synthesis-frequency characterization.
 
 \subsection{End-to-End 2D Vision Kernel Evaluation}
 \label{subsec:exp5_vision_kernels}
 
-To evaluate how the integrated window buffer performs on complete software workloads, we benchmark six representative 3$\times$3 2D vision kernels---Median, Census/LBP, Erosion, Gaussian, Sobel, and Canny non-maximum suppression (NMS)---on the window-buffer-enabled Piccolo core at both 16$\times$16 (resident in the 4~KiB L1 data cache) and 128$\times$128 (exceeding the L1 data cache) with parallelism factor \(P = 8\) and cold data-cache state.
-All hardware configurations are verified bit-exact against an \texttt{-O3} compiled scalar RISC-V software baseline.
+To evaluate complete software workloads beyond the unit-weight sum in Section~\ref{subsec:host_experiment}, we benchmark six representative \(3 \times 3\) two-dimensional vision kernels---Median, Census/local binary pattern (LBP), Erosion, Gaussian, Sobel, and Canny non-maximum suppression (NMS)---on the window-buffer-enabled Piccolo core at \(16 \times 16\) and \(128 \times 128\) with \(P = 8\) and a cold L1 data cache.
+All runs are verified bit-exact against an \texttt{-O3} scalar RISC-V baseline.
 
-To separate the contribution of the window buffer from that of a wide consumer, we evaluate three configurations on top of Figure~\ref{fig:piccolo_datapath_wb}.
-First, in the dynamically configurable scalar drain mode, software drains each 3$\times$3 window into 32-bit general-purpose registers (GPRs) through three \texttt{win.get} instructions and executes the kernel in scalar RISC-V code.
-Second, to evaluate the dynamically configurable vector drain mode without introducing fixed-function kernel accelerators, we conduct a controlled experiment in which the tightly coupled functional unit on the vector drain path of Figure~\ref{fig:piccolo_datapath_wb} is replaced with a lightweight, experimental 9-lane vector functional unit exposed through custom processor instructions (loading a whole 3$\times$3 window into a vector register and executing general-purpose lane-wise dot products, reductions, comparisons, and lane reads).
-Third, to isolate the window buffer's own benefit from the 9-lane vector arithmetic, we run a memory-fed vector functional unit baseline (\emph{Mem-Fed VecFU}) that uses the exact same experimental vector instructions but populates the 3$\times$3 vector register directly from memory with scalar loads and lane-insert instructions, bypassing the window buffer entirely.
-This experimental vector functional unit is used solely for kernel evaluation and is not part of the baseline window-buffer-enabled Piccolo RTL.
+To separate the benefit of the window buffer from that of a wide consumer, we evaluate three configurations on top of Figure~\ref{fig:piccolo_datapath_wb}:
+\begin{itemize}
+    \item \textbf{Scalar drain (\texttt{win.get}):} In the dynamically configurable scalar drain mode, software drains each \(3 \times 3\) window into 32-bit general-purpose registers (GPRs) through three \texttt{win.get} instructions and runs scalar RISC-V kernel code.
+    \item \textbf{Window buffer with vector functional unit (\emph{WB + VecFU}):} To evaluate the dynamically configurable vector drain mode without fixed-function kernel accelerators, we attach a lightweight experimental 9-lane vector functional unit to the vector drain path of Figure~\ref{fig:piccolo_datapath_wb}.
+    Custom instructions load a whole \(3 \times 3\) window into a vector register and perform general-purpose lane-wise dot products, reductions, comparisons, and lane reads.
+    This experimental unit is used only for kernel evaluation and is not part of the baseline window-buffer-enabled Piccolo RTL.
+    \item \textbf{Memory-fed vector functional unit (\emph{Mem-Fed VecFU}):} To isolate the window buffer's own gain, this baseline uses the exact same experimental vector instructions but fills the \(3 \times 3\) vector register directly from memory with scalar loads and lane-insert instructions, bypassing the window buffer.
+\end{itemize}
 
-\begin{table}[h!]\scriptsize
+\begin{table}[t]\scriptsize
 \centering
-\caption{Speedup comparison on six 3$\times$3 2D vision kernels at 128$\times$128 (\(P = 8\)). Values greater than \(1.00\times\) indicate faster execution. \emph{Mem-Fed VecFU} feeds the experimental vector functional unit directly from memory without the window buffer. The \emph{WB + VecFU} column under speedup versus scalar \texttt{-O3} is drain-only. On the right, drain-only excludes the software packing of the input into 64-bit beats, and end-to-end includes that packing.}
+\caption{Speedup comparison on six \(3 \times 3\) 2D vision kernels at \(128 \times 128\) (\(P = 8\), cold L1 data cache). Values above \(1.00\times\) indicate faster execution. \emph{Mem-Fed VecFU} feeds the experimental vector unit directly from memory without the window buffer. Under speedup versus scalar \texttt{-O3}, \emph{WB + VecFU} is drain-only. On the right, drain-only excludes software packing into 64-bit beats, whereas end-to-end includes packing.}
 \label{tab:exp5_vision_kernels}
 \setlength{\tabcolsep}{3.8pt}
 \begin{tabular}{lcccc}
@@ -152,12 +59,188 @@ Canny NMS         & 0.83$\times$ & \textbf{1.45$\times$} & \textbf{1.75$\times$}
 \end{tabular}
 \end{table}
 
-Table~\ref{tab:exp5_vision_kernels} summarizes the 128$\times$128 results; the 16$\times$16 runs follow the same trend closely (1.68$\times$--4.77$\times$ drain-only and 1.61$\times$--3.23$\times$ end-to-end over \emph{Mem-Fed VecFU}), confirming that the advantage persists once the frame exceeds the L1 data cache.
-Four architectural conclusions emerge from this study:
+Table~\ref{tab:exp5_vision_kernels} summarizes the \(128 \times 128\) results.
+The \(16 \times 16\) runs follow the same trend closely (\(1.68\times\)--\(4.77\times\) drain-only and \(1.61\times\)--\(3.23\times\) end-to-end over \emph{Mem-Fed VecFU}), showing that the speedup holds once the frame exceeds the 4~KiB L1 data cache.
+Four conclusions emerge:
 
 \begin{enumerate}
-    \item \textbf{Neither unit succeeds in isolation, and the memory-fed column varies with the cost of the scalar kernel.} Under scalar drain mode (\texttt{win.get}), representative kernels run slower than the \texttt{-O3} baseline (0.58$\times$--0.79$\times$) because unpacking three 32-bit words into nine pixel bytes in 32-bit GPRs adds more scalar instructions per window than 2D address elimination saves. The memory-fed vector unit likewise loses to or merely ties scalar \texttt{-O3} on five of six kernels, but that column is not flat. Loading nine neighborhood bytes and inserting them into vector lanes costs about 42--44 cycles per window on Median, Census, Erosion, and Gaussian, and 77 on Canny, whereas the scalar software cost ranges from 24 cycles per window on Gaussian to 76 on Median. Median is the only memory-fed win (1.74$\times$), because its software sorting network is expensive enough to hide that feed cost. Census (0.98$\times$) and Erosion (0.97$\times$) nearly tie software, whose cost is close to the memory-feed cost. Gaussian is the weakest memory-fed result (0.54$\times$) because scalar Gaussian is already cheap, and Sobel (0.60$\times$) is close behind. Canny loses less (0.83$\times$) because its scalar work is already heavy.
-    \item \textbf{The window buffer is the dominant source of speedup, and the speedup versus software is not the same ranking as the speedup versus the memory-fed unit.} Pairing the window buffer with the experimental vector functional unit replaces nine neighborhood loads and lane insertions with a single whole-window drain, delivering 1.75$\times$--4.87$\times$ drain-only speedup over \emph{Mem-Fed VecFU}. The six kernels span three regimes on that drain-only comparison: four distinct single-operation operator families---rank filtering (Median), binary descriptors (Census/LBP), morphological reduction (Erosion), and linear filtering (Gaussian)---all converge to the same 8--9~cyc/win floor (4.58$\times$--4.87$\times$), demonstrating operator-family generality; dual-pass filtering with scalar post-processing (Sobel, 19~cyc/win) tapers to 2.96$\times$; and branch-heavy directional post-processing (Canny NMS, 44~cyc/win) sets the control-bound lower bound at 1.75$\times$. The \emph{WB + VecFU} column against scalar \texttt{-O3} is the product of the memory-fed speedup and this drain-only speedup over the memory-fed unit. It is therefore largest on Median (8.47$\times$), where both factors exceed one, and it is only 2.46$\times$ on Gaussian even though Gaussian gains 4.58$\times$ over the memory-fed unit, because scalar Gaussian is already the faster baseline. Census and Erosion remain near 4.7$\times$ against software because their memory-fed runs nearly match software.
-    \item \textbf{End-to-end speedup is lower than drain-only speedup because of a nearly fixed packing cost, and the gap is largest on the fastest kernels.} Drain-only measures window drain and kernel execution and excludes the software packing of the input into 64-bit beats. End-to-end includes that packing, which costs about 72k cycles on every kernel at 128$\times$128. Because the cost is nearly fixed, it is a larger share of a short run: about one third of end-to-end time on Median, Census, Erosion, and Gaussian, where the drain-only speedups of 4.58$\times$--4.87$\times$ over \emph{Mem-Fed VecFU} fall to 3.13$\times$--3.24$\times$. The same packing reduces Sobel from 2.96$\times$ to 2.39$\times$, and reduces Canny, whose drain is the longest, only from 1.75$\times$ to 1.59$\times$. End-to-end, \emph{WB + VecFU} remains 1.59$\times$--3.24$\times$ faster than \emph{Mem-Fed VecFU} on all six kernels. In streaming or multi-pass pipelines where frames arrive already packed or are reused across multiple filters, this packing cost is amortized.
-    \item \textbf{Consumer execution width sets the remaining flat line.} Hardware performance counters read via \texttt{win.stat} show that the window buffer completes frame ingestion in 6,016 active cycles at 128$\times$128 while spending 127k--651k cycles backpressured waiting on the single-issue core to drain windows one at a time. The window buffer itself is no longer the limiter; adopting a larger standard processor with wider issue width, higher data bandwidth, and a larger data cache would eliminate this consumer-side saturation and expose more of the window buffer's available throughput.
+    \item \textbf{Neither unit succeeds alone.}
+    Under scalar drain (\texttt{win.get}), kernels run slower than scalar \texttt{-O3} (\(0.58\times\)--\(0.79\times\)) because unpacking three 32-bit words into nine pixel bytes in 32-bit GPRs adds more scalar instructions than eliminating 2D addressing saves.
+    Similarly, \emph{Mem-Fed VecFU} loses to or ties scalar \texttt{-O3} on five of six kernels.
+    Loading nine neighborhood bytes and inserting them into vector lanes takes 42--44~cycles per window on Median, Census, Erosion, and Gaussian (and 77~cycles on Canny), whereas scalar \texttt{-O3} ranges from 24~cycles per window on Gaussian to 76 on Median.
+    Median is the only memory-fed win (\(1.74\times\)) because its software sorting network is costly enough to hide the memory-feed overhead; Gaussian is the weakest (\(0.54\times\)) because scalar Gaussian is already cheap.
+
+    \item \textbf{The window buffer drives the main speedup across diverse operator families.}
+    Pairing the window buffer with the experimental vector unit replaces nine scalar loads and lane insertions with one whole-window drain, delivering \(1.75\times\)--\(4.87\times\) drain-only speedup over \emph{Mem-Fed VecFU}.
+    Four distinct operator families---rank filtering (Median), binary descriptors (Census/LBP), morphological reduction (Erosion), and linear filtering (Gaussian)---all reach the same 8--9~cycles/window floor (\(4.58\times\)--\(4.87\times\)), confirming kernel-agnostic generality.
+    Dual-pass filtering with scalar post-processing (Sobel, 19~cycles/window) achieves \(2.96\times\), and branch-heavy directional post-processing (Canny NMS, 44~cycles/window) sets the control-bound lower bound at \(1.75\times\).
+    Against scalar \texttt{-O3}, \emph{WB + VecFU} combines both factors: it peaks at \(8.47\times\) on Median, reaches \(4.68\times\)--\(4.78\times\) on Erosion and Census, and delivers \(2.46\times\) on Gaussian despite the \(4.58\times\) gain over \emph{Mem-Fed VecFU} because scalar Gaussian is already fast.
+
+    \item \textbf{A nearly fixed packing cost narrows end-to-end speedup most on the fastest kernels.}
+    Including software packing into 64-bit beats adds roughly 72k~cycles on every kernel at \(128 \times 128\).
+    Because this cost is nearly fixed, it takes about one third of end-to-end time on the four fastest kernels, reducing their speedup over \emph{Mem-Fed VecFU} from \(4.58\times\)--\(4.87\times\) to \(3.13\times\)--\(3.24\times\).
+    Sobel shifts from \(2.96\times\) to \(2.39\times\), and Canny shifts only from \(1.75\times\) to \(1.59\times\).
+    End-to-end, \emph{WB + VecFU} stays \(1.59\times\)--\(3.24\times\) faster than \emph{Mem-Fed VecFU} across all six kernels, and multi-frame ping-pong overlap (Section~\ref{subsec:host_pingpong}) or multi-pass reuse amortizes this packing cost.
+
+    \item \textbf{Consumer execution width sets the remaining flat line.}
+    Hardware counters read via \texttt{win.stat} show that the window buffer completes frame ingestion in 6{,}016 active cycles at \(128 \times 128\) while spending 127k--651k~cycles backpressured waiting for the single-issue Piccolo core to drain windows one at a time.
+A separate \(128 \times 128\) run of one frame from a cold L1 data cache (\(K = 3\), \(P = 8\)) shows the same limit: window formation alone finishes in 19{,}547 cycles, while adding scalar draining raises execution to 400{,}651 cycles, so scalar drain accounts for 95\% of the runtime.
+    The window buffer is no longer the bottleneck; adopting a larger standard processor with wider issue width, higher data bandwidth, and a larger data cache would eliminate this consumer-side flat line and expose more of the window buffer's throughput.
+\end{enumerate}
+
+\subsection{Unconstrained Pipeline Efficiency}
+\label{subsec:pipeline_efficiency}
+
+Section~\ref{subsec:exp5_vision_kernels} showed that, under autonomous streaming on Piccolo, the window buffer spends most cycles backpressured because the single-issue core cannot drain windows at full rate.
+To separate this consumer-side stall from the behavior of the window buffer itself, this subsection evaluates the window buffer standalone, not on Piccolo, driven at full rate without processor or cache stalls.
+We measure the pipeline efficiency of the window buffer in standalone simulation across the frame sizes used in Section~\ref{subsec:exp5_vision_kernels} and across representative image-processing and convolutional neural network (CNN) workloads.
+Pipeline efficiency is the ratio of active computation cycles, the cycles in which the window buffer produces valid windows, to the total execution cycles.
+It shows how effectively the hardware is utilized under varying computational characteristics.
+Table~\ref{tab:pipeline_efficiency_summary} reports the measured efficiency.
+Here, \(W\), \(H\), and \(D\) are the input width, height, and number of channels, and \(K\) is the window dimension.
+
+\begin{table}[t]\small
+\centering
+\caption{Measured pipeline efficiency of the standalone window buffer under full-rate streaming, across the Section~\ref{subsec:exp5_vision_kernels} frame sizes and representative vision and CNN workloads.}
+\label{tab:pipeline_efficiency_summary}
+\begin{tabular}{lccc}
+\toprule
+\textbf{Workload / Layer} & \textbf{Input (\(W \times H \times D\))} & \textbf{\(K\)} & \textbf{Efficiency} \\
+\midrule
+Standalone Frame & \(16 \times 16 \times 1\) & 3 & 76.56\% \\
+Standalone Frame & \(128 \times 128 \times 1\) & 3 & 96.90\% \\
+\midrule
+Gaussian Blur & \(1920 \times 1080 \times 3\) & 3  & 99.71\% \\
+Gaussian Blur & \(1920 \times 1080 \times 3\) & 11 & 98.56\% \\
+Generic Filter (8K) & \(7680 \times 4320 \times 3\) & 5 & 99.86\% \\
+Generic Filter (Mobile) & \(720 \times 480 \times 3\) & 5 & 98.62\% \\
+AlexNet--Conv1 & \(227 \times 227 \times 3\) & 11 & 91.38\% \\
+AlexNet--Conv3 & \(13 \times 13 \times 256\) & 3 & 71.60\% \\
+VGG16--Conv1\_1 & \(224 \times 224 \times 3\) & 3 & 98.22\% \\
+VGG16--Conv5\_3 & \(14 \times 14 \times 512\) & 3 & 73.47\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:pipeline_efficiency_summary} shows three trends.
+First, kernel size has only a small effect on large frames: increasing Gaussian Blur from \(3 \times 3\) to \(11 \times 11\) at 1080p lowers efficiency only from 99.71\% to 98.56\%.
+Second, large frames sustain high utilization, reaching 99.86\% on 8K and 99.71\% on 1080p, because startup and row-boundary fill take only a small share of their total execution cycles.
+Third, small inputs spend a larger share of cycles on startup, the initial filling of the pipeline before the first valid window, and on row-boundary fill, the cycles at the start of each new row before a full window is available.
+Efficiency therefore falls to 76.56\% on the \(16 \times 16\) frame, 71.60\% on the \(13 \times 13\) AlexNet--Conv3 feature map, and 73.47\% on the \(14 \times 14\) VGG16--Conv5\_3 feature map.
+
+\subsection{Hardware Area, Frequency, and On-Chip Memory Scaling}
+\label{subsec:exp_area}
+
+To evaluate how the window buffer's hardware area and on-chip memory scale with window size \(K\) and parallelism \(P\), we compare PPnR FPGA synthesis results against the row-major reference window buffer~\cite{stitt2018window}.
+Table~\ref{tab:combined} reports LUT and FF utilization across \(K \in \{3, 5, 7, 9\}\) and \(P\) from 2 to 512, together with the ratio \(\text{Ours}/\text{Ref}\) where values below \(1.00\) indicate lower resource usage than the reference.
+Table~\ref{tab:bram_saving} compares on-chip BRAM usage at \(P = 512\) for a \(1024 \times 1024\) 8-bit image.
+
+\begin{table}[t]\scriptsize
+\centering
+\caption{Post-place-and-route LUT and FF utilization on a Virtex-7-690t FPGA across window sizes (\(K \times K\)) and parallelism factors (\(P\)), compared against the row-major reference~\cite{stitt2018window}. Ratios below \(1.00\) indicate lower logic usage in our design.}
+\label{tab:combined}
+\setlength{\tabcolsep}{1.5pt}
+\begin{tabular}[t]{@{}r@{\hspace{0.5em}}r@{\hspace{0.45em}}r@{\hspace{0.5em}}r@{\hspace{0.45em}}r@{\hspace{0.5em}}r@{\hspace{0.45em}}r@{\hspace{0.5em}}r@{\hspace{0.45em}}r@{}}
+\toprule
+\multicolumn{9}{c}{\textbf{Reference~\cite{stitt2018window}}} \\
+\midrule
+\multirow{2}{*}{\(\boldsymbol{P}\)} & \multicolumn{2}{c}{\textbf{3\(\times\)3}} & \multicolumn{2}{c}{\textbf{5\(\times\)5}} & \multicolumn{2}{c}{\textbf{7\(\times\)7}} & \multicolumn{2}{c}{\textbf{9\(\times\)9}} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(lr){6-7}\cmidrule(lr){8-9}
+ & \textbf{LUT} & \textbf{FF} & \textbf{LUT} & \textbf{FF} & \textbf{LUT} & \textbf{FF} & \textbf{LUT} & \textbf{FF} \\
+\midrule
+2 & 461 & 704 & 638 & 1{,}032 & 859 & 1{,}428 & 1{,}107 & 1{,}891 \\
+4 & 560 & 990 & 763 & 1{,}366 & 996 & 1{,}952 & 1{,}264 & 2{,}377 \\
+8 & 823 & 1{,}632 & 1{,}158 & 2{,}252 & 1{,}528 & 2{,}856 & 1{,}911 & 3{,}484 \\
+16 & 1{,}379 & 3{,}017 & 1{,}925 & 4{,}121 & 2{,}489 & 5{,}231 & 3{,}059 & 6{,}354 \\
+32 & 2{,}444 & 5{,}919 & 3{,}216 & 8{,}070 & 3{,}997 & 10{,}176 & 4{,}742 & 12{,}284 \\
+64 & 4{,}826 & 11{,}967 & 6{,}265 & 16{,}119 & 7{,}711 & 20{,}290 & 9{,}218 & 24{,}465 \\
+128 & 10{,}001 & 24{,}661 & 12{,}747 & 32{,}879 & 15{,}494 & 41{,}194 & 18{,}306 & 49{,}486 \\
+256 & 20{,}704 & 51{,}117 & 26{,}262 & 67{,}636 & 31{,}603 & 83{,}955 & 37{,}062 & 100{,}310 \\
+512 & 43{,}360 & 106{,}385 & 54{,}097 & 100{,}000 & 64{,}928 & 200{,}000 & 75{,}862 & 204{,}114 \\
+\bottomrule
+\end{tabular}\hfill%
+\begin{tabular}[t]{@{}r@{\hspace{0.5em}}r@{\hspace{0.45em}}r@{\hspace{0.5em}}r@{\hspace{0.45em}}r@{\hspace{0.5em}}r@{\hspace{0.45em}}r@{\hspace{0.5em}}r@{\hspace{0.45em}}r@{}}
+\toprule
+\multicolumn{9}{c}{\textbf{Ours}} \\
+\midrule
+\multirow{2}{*}{\(\boldsymbol{P}\)} & \multicolumn{2}{c}{\textbf{3\(\times\)3}} & \multicolumn{2}{c}{\textbf{5\(\times\)5}} & \multicolumn{2}{c}{\textbf{7\(\times\)7}} & \multicolumn{2}{c}{\textbf{9\(\times\)9}} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(lr){6-7}\cmidrule(lr){8-9}
+ & \textbf{LUT} & \textbf{FF} & \textbf{LUT} & \textbf{FF} & \textbf{LUT} & \textbf{FF} & \textbf{LUT} & \textbf{FF} \\
+\midrule
+2 & 662 & 1{,}888 & 830 & 2{,}240 & 1{,}002 & 2{,}608 & 1{,}183 & 3{,}016 \\
+4 & 833 & 2{,}448 & 1{,}006 & 2{,}736 & 1{,}187 & 3{,}104 & 1{,}361 & 3{,}496 \\
+8 & 1{,}195 & 3{,}600 & 1{,}401 & 3{,}792 & 1{,}585 & 4{,}064 & 1{,}766 & 4{,}392 \\
+16 & 1{,}944 & 5{,}936 & 2{,}131 & 5{,}904 & 2{,}321 & 6{,}048 & 2{,}502 & 6{,}312 \\
+32 & 3{,}503 & 10{,}650 & 3{,}693 & 10{,}139 & 3{,}892 & 10{,}035 & 4{,}081 & 10{,}170 \\
+64 & 6{,}517 & 20{,}125 & 6{,}727 & 18{,}613 & 6{,}918 & 18{,}002 & 7{,}127 & 17{,}883 \\
+128 & 12{,}919 & 40{,}113 & 13{,}077 & 36{,}609 & 13{,}304 & 34{,}983 & 13{,}489 & 34{,}365 \\
+256 & 25{,}721 & 78{,}730 & 25{,}934 & 71{,}108 & 26{,}377 & 67{,}415 & 26{,}328 & 65{,}797 \\
+512 & 51{,}826 & 155{,}168 & 52{,}276 & 139{,}674 & 52{,}279 & 131{,}635 & 52{,}438 & 127{,}916 \\
+\bottomrule
+\end{tabular}\\[6pt]
+\begin{tabular}[t]{@{}r@{\hspace{1.1em}}r@{\hspace{0.8em}}r@{\hspace{1.1em}}r@{\hspace{0.8em}}r@{\hspace{1.1em}}r@{\hspace{0.8em}}r@{\hspace{1.1em}}r@{\hspace{0.8em}}r@{}}
+\toprule
+\multicolumn{9}{c}{\textbf{Relative Ratio (Ours / Ref)}} \\
+\midrule
+\multirow{2}{*}{\(\boldsymbol{P}\)} & \multicolumn{2}{c}{\textbf{3\(\times\)3}} & \multicolumn{2}{c}{\textbf{5\(\times\)5}} & \multicolumn{2}{c}{\textbf{7\(\times\)7}} & \multicolumn{2}{c}{\textbf{9\(\times\)9}} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(lr){6-7}\cmidrule(lr){8-9}
+ & \textbf{LUT} & \textbf{FF} & \textbf{LUT} & \textbf{FF} & \textbf{LUT} & \textbf{FF} & \textbf{LUT} & \textbf{FF} \\
+\midrule
+2 & 1.44 & 2.68 & 1.30 & 2.17 & 1.17 & 1.83 & 1.07 & 1.59 \\
+4 & 1.49 & 2.47 & 1.32 & 2.00 & 1.19 & 1.59 & 1.08 & 1.47 \\
+8 & 1.45 & 2.21 & 1.21 & 1.68 & 1.04 & 1.42 & 0.92 & 1.26 \\
+16 & 1.41 & 1.97 & 1.11 & 1.43 & 0.93 & 1.16 & 0.82 & 0.99 \\
+32 & 1.43 & 1.80 & 1.15 & 1.26 & 0.97 & 0.99 & 0.86 & 0.83 \\
+64 & 1.35 & 1.68 & 1.07 & 1.15 & 0.90 & 0.89 & 0.77 & 0.73 \\
+128 & 1.29 & 1.63 & 1.03 & 1.11 & 0.86 & 0.85 & 0.74 & 0.69 \\
+256 & 1.24 & 1.54 & 0.99 & 1.05 & 0.83 & 0.80 & 0.71 & 0.66 \\
+512 & 1.20 & 1.46 & 0.97 & 1.40 & 0.81 & 0.66 & 0.69 & 0.63 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[t]
+\centering
+\caption{On-chip BRAM utilization for a \(1024 \times 1024\) 8-bit image at \(P = 512\), compared against the row-major reference~\cite{stitt2018window}.}
+\label{tab:bram_saving}
+\begin{tabular}{cccc}
+\toprule
+\textbf{Window Size (\(K \times K\))} & \textbf{Ours (BRAMs)} & \textbf{Reference (BRAMs)} & \textbf{Reduction} \\
+\midrule
+3\(\times\)3 & 4  & 515   & 128.75\(\times\) \\
+5\(\times\)5 & 8  & 721   & 90.13\(\times\) \\
+7\(\times\)7 & 10 & 927   & 92.70\(\times\) \\
+9\(\times\)9 & 15 & 1{,}133 & 75.53\(\times\) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[t]\small
+\centering
+\setlength{\tabcolsep}{4.5pt}
+\caption{Post-place-and-route maximum clock frequency of our window buffer on a Virtex-7-690t FPGA (\(3 \times 3\) windows, \(2048 \times 2048\) image) across parallelism factors \(P\). Comparable frequencies are observed across the other evaluated window and image sizes.}
+\label{tab:freq_scaling}
+\begin{tabular}{lcccccccccc}
+\toprule
+\textbf{Parallelism Factor (\(P\))} & 1 & 2 & 4 & 8 & 16 & 32 & 64 & 128 & 256 & 512 \\
+\midrule
+\textbf{Clock Frequency (MHz)} & 286 & 250 & 250 & 250 & 250 & 250 & 250 & 200 & 200 & 200 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Three clear trends emerge from Tables~\ref{tab:combined}--\ref{tab:freq_scaling}:
+\begin{enumerate}
+    \item \textbf{Compact logic at low \(P\), and lower logic than the reference at scale.}
+    At the Piccolo integration point (\(K = 3\), \(P = 8\)), the window buffer uses only 1{,}195~LUTs and 3{,}600~FFs.
+    At small \(P\) and small \(K\) (for example, \(P = 2\), \(3 \times 3\)), the merge unit adds a modest logic overhead relative to the reference (\(1.44\times\) LUTs and \(2.68\times\) FFs), though the absolute footprint remains small.
+    As \(P\) or \(K\) grows, this ratio reverses: at \(P = 512\), our design uses \(0.81\times\) LUTs and \(0.66\times\) FFs of the reference for \(7 \times 7\) windows, and \(0.69\times\) LUTs and \(0.63\times\) FFs for \(9 \times 9\) windows.
+
+    \item \textbf{Orders-of-magnitude on-chip memory savings.}
+    Because hybrid column--row traversal ties on-chip storage to window overlap rather than \(P\) (Section~\ref{sec:overview}), BRAM usage stays near-constant while the row-major reference grows linearly with \(P\).
+    At \(P = 512\), our design uses 4 to 15~BRAM blocks compared to 515 to 1{,}133~BRAM blocks in the reference---a \(75.53\times\) to \(128.75\times\) reduction in on-chip memory across \(3 \times 3\) through \(9 \times 9\) windows.
+
+    \item \textbf{Stable synthesis frequency up to \(P = 512\).}
+    Table~\ref{tab:freq_scaling} shows that the window buffer runs at 286~MHz for \(P = 1\), holds a flat 250~MHz from \(P = 2\) through \(P = 64\), and still closes timing at 200~MHz up to \(P = 512\).
+    Scaling to high parallelism therefore does not collapse clock frequency despite the wider merge tree.
 \end{enumerate}
