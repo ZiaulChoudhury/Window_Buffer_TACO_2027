@@ -3,11 +3,11 @@
 
 This section evaluates the window buffer along two dimensions: processor-integrated execution on the Piccolo RISC-V core (Section~\ref{sec:cpu_integration}) and hardware use across window sizes and parallelism factors.
 The Piccolo study measures end-to-end execution and software coordination at \(P \le 16\).
-The field-programmable gate array (FPGA) study reports memory use at \(P = 512\), and logic use and clock frequency across \(P\).
+The field-programmable gate array (FPGA) study reports logic use, on-chip memory, and clock frequency across \(P\).
 We first describe the evaluation setup.
 We then evaluate six complete two-dimensional vision kernels on Piccolo under dynamically configurable scalar and vector drain modes, complementing the four-frame ping-pong scheduling study in Section~\ref{subsec:host_experiment}.
 Next, we characterize the window buffer's unconstrained pipeline efficiency under full-rate streaming to separate intrinsic pipeline behavior from scalar-core backpressure.
-Finally, we report post-place-and-route FPGA synthesis area, on-chip memory, and clock-frequency scaling against a row-major reference window buffer~\cite{stitt2018window}.
+Finally, we report FPGA logic area, on-chip memory, and clock-frequency scaling against a row-major reference window buffer~\cite{stitt2018window}.
 
 \subsection{Experimental Setup}
 \label{subsec:exp_setup}
@@ -21,8 +21,10 @@ All timed runs start from a cold 4~KiB L1 data cache, scrubbed with a 64~KiB vol
 Every hardware run is verified bit-exact against a scalar RISC-V software reference.
 
 \paragraph{Hardware Area Synthesis Platform.}
-To quantify logic area and on-chip memory scaling independently of Piccolo's fixed scalar core, we synthesize the Bluespec SystemVerilog (BSV) window buffer in Xilinx Vivado~2025.1 through post-place-and-route (PPnR) targeting a Virtex-7-690t FPGA.
-We measure lookup tables (LUTs), flip-flops (FFs), block RAMs (BRAMs), and maximum clock frequency for window sizes \(K \times K\) with \(K \in \{3, 5, 7, 9\}\) and parallelism factors \(P\) from 1 to 512, comparing logic and memory resources directly against the row-major reference window buffer~\cite{stitt2018window}.
+To quantify logic area and on-chip memory scaling independently of Piccolo's fixed scalar core, we synthesize the Bluespec SystemVerilog (BSV) window buffer as a standalone design.
+Lookup table (LUT), flip-flop (FF), and block RAM (BRAM) usage is measured after synthesis in Vivado~2027.1 on a Virtex UltraScale+ VU9P FPGA, with a 200~MHz timing constraint, an image width of 2048, and 8-bit elements. Only the memory module and the merge unit are counted.
+UltraRAM was disabled in these runs, so all on-chip storage is mapped to block RAM. Maximum clock frequency is measured in Vivado~2025.1 after place-and-route on a Virtex-7-690t FPGA.
+We compare these resources against the row-major reference window buffer~\cite{stitt2018window}, taking the reference LUT, FF, and BRAM values directly from Table~1(b) of that work.
 All FPGA measurements in this paper are restricted to hardware resource and synthesis-frequency characterization.
 
 \subsection{End-to-End 2D Vision Kernel Evaluation}
@@ -127,87 +129,62 @@ When \(P < K\), as at \(P = 4\) and \(K = 5\), the buffer spends one initial swe
 \subsection{Hardware Area, Frequency, and On-Chip Memory Scaling}
 \label{subsec:exp_area}
 
-To evaluate how the window buffer's hardware area and on-chip memory scale with window size \(K\) and parallelism \(P\), we compare PPnR FPGA synthesis results against the row-major reference window buffer~\cite{stitt2018window}.
-Table~\ref{tab:combined} reports LUT and FF utilization across \(K \in \{3, 5, 7, 9\}\) and \(P\) from 2 to 512, together with the ratio \(\text{Ours}/\text{Ref}\) where values below \(1.00\) indicate lower resource usage than the reference.
-Table~\ref{tab:bram_saving} compares on-chip BRAM bank usage at \(P = 512\) for a \(1024 \times 1024\) 8-bit image, and Table~\ref{tab:freq_scaling} reports post-place-and-route maximum clock frequency across \(P = 1\) through \(512\).
+To evaluate how the window buffer's hardware area and on-chip memory scale with window size \(K\) and parallelism \(P\), we compare FPGA synthesis results against the row-major reference window buffer~\cite{stitt2018window}.
+For the area measurements, we take the window buffer integrated into Piccolo and create a separate version for each pair of \(K\) and \(P\). In each version, \(K\) and \(P\) are fixed, and the storage and datapath are sized for that pair alone.
+Table~\ref{tab:combined} reports LUT and FF usage for \(K \in \{3, 5, 7, 9\}\) and \(P \in \{4, 16, 64, 256\}\), together with the ratio \(\text{Ours}/\text{Ref}\), where values below \(1.00\) indicate lower resource usage than the reference.
+Table~\ref{tab:bram_saving} compares on-chip BRAM usage at the same points, and Table~\ref{tab:freq_scaling} reports post-place-and-route maximum clock frequency across \(P = 1\) through \(512\).
 Consistent with Section~\ref{subsec:storage_organization}, these standalone FPGA synthesis measurements evaluate the window buffer assuming that input already arrives in hybrid traversal order.
 
-\begin{table}[t]\scriptsize
+\begin{table}[t]\footnotesize
 \centering
-\caption{Post-place-and-route LUT and FF utilization on a Virtex-7-690t FPGA across window sizes (\(K \times K\)) and parallelism factors (\(P\)), compared against the row-major reference~\cite{stitt2018window}. Ratios below \(1.00\) indicate lower logic usage in our design.}
+\caption{Lookup table (LUT) and flip-flop (FF) usage across window sizes \(K \times K\) and parallelism factors \(P\). Reference values are taken from Table~1(b) of Stitt et al.~\cite{stitt2018window}, measured on an Arria 10 GX1150 FPGA with a maximum image size of \(2048 \times 2048\). Our values are post-synthesis results from Vivado 2027.1 on a Virtex UltraScale+ VU9P FPGA for an image width of 2048 and 8-bit elements. Ratios below \(1.00\) indicate lower logic usage in our design.}
 \label{tab:combined}
-\setlength{\tabcolsep}{1.5pt}
-\begin{tabular}[t]{@{}r@{\hspace{0.5em}}r@{\hspace{0.45em}}r@{\hspace{0.5em}}r@{\hspace{0.45em}}r@{\hspace{0.5em}}r@{\hspace{0.45em}}r@{\hspace{0.5em}}r@{\hspace{0.45em}}r@{}}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}r*{8}{r}@{}}
 \toprule
+\multirow{2}{*}{\(\boldsymbol{P}\)} & \multicolumn{2}{c}{3\(\times\)3} & \multicolumn{2}{c}{5\(\times\)5} & \multicolumn{2}{c}{7\(\times\)7} & \multicolumn{2}{c}{9\(\times\)9} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(lr){6-7}\cmidrule(lr){8-9}
+ & \textbf{LUT} & \textbf{FF} & \textbf{LUT} & \textbf{FF} & \textbf{LUT} & \textbf{FF} & \textbf{LUT} & \textbf{FF} \\
+\midrule
 \multicolumn{9}{c}{\textbf{Reference~\cite{stitt2018window}}} \\
 \midrule
-\multirow{2}{*}{\(\boldsymbol{P}\)} & \multicolumn{2}{c}{\textbf{3\(\times\)3}} & \multicolumn{2}{c}{\textbf{5\(\times\)5}} & \multicolumn{2}{c}{\textbf{7\(\times\)7}} & \multicolumn{2}{c}{\textbf{9\(\times\)9}} \\
-\cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(lr){6-7}\cmidrule(lr){8-9}
- & \textbf{LUT} & \textbf{FF} & \textbf{LUT} & \textbf{FF} & \textbf{LUT} & \textbf{FF} & \textbf{LUT} & \textbf{FF} \\
-\midrule
-2 & 461 & 704 & 638 & 1{,}032 & 859 & 1{,}428 & 1{,}107 & 1{,}891 \\
 4 & 560 & 990 & 763 & 1{,}366 & 996 & 1{,}952 & 1{,}264 & 2{,}377 \\
-8 & 823 & 1{,}632 & 1{,}158 & 2{,}252 & 1{,}528 & 2{,}856 & 1{,}911 & 3{,}484 \\
 16 & 1{,}379 & 3{,}017 & 1{,}925 & 4{,}121 & 2{,}489 & 5{,}231 & 3{,}059 & 6{,}354 \\
-32 & 2{,}444 & 5{,}919 & 3{,}216 & 8{,}070 & 3{,}997 & 10{,}176 & 4{,}742 & 12{,}284 \\
 64 & 4{,}826 & 11{,}967 & 6{,}265 & 16{,}119 & 7{,}711 & 20{,}290 & 9{,}218 & 24{,}465 \\
-128 & 10{,}001 & 24{,}661 & 12{,}747 & 32{,}879 & 15{,}494 & 41{,}194 & 18{,}306 & 49{,}486 \\
 256 & 20{,}704 & 51{,}117 & 26{,}262 & 67{,}636 & 31{,}603 & 83{,}955 & 37{,}062 & 100{,}310 \\
-512 & 43{,}360 & 106{,}385 & 54{,}097 & 100{,}000 & 64{,}928 & 200{,}000 & 75{,}862 & 204{,}114 \\
-\bottomrule
-\end{tabular}\hfill%
-\begin{tabular}[t]{@{}r@{\hspace{0.5em}}r@{\hspace{0.45em}}r@{\hspace{0.5em}}r@{\hspace{0.45em}}r@{\hspace{0.5em}}r@{\hspace{0.45em}}r@{\hspace{0.5em}}r@{\hspace{0.45em}}r@{}}
-\toprule
+\midrule
 \multicolumn{9}{c}{\textbf{Ours}} \\
 \midrule
-\multirow{2}{*}{\(\boldsymbol{P}\)} & \multicolumn{2}{c}{\textbf{3\(\times\)3}} & \multicolumn{2}{c}{\textbf{5\(\times\)5}} & \multicolumn{2}{c}{\textbf{7\(\times\)7}} & \multicolumn{2}{c}{\textbf{9\(\times\)9}} \\
-\cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(lr){6-7}\cmidrule(lr){8-9}
- & \textbf{LUT} & \textbf{FF} & \textbf{LUT} & \textbf{FF} & \textbf{LUT} & \textbf{FF} & \textbf{LUT} & \textbf{FF} \\
+4 & 53 & 201 & 46 & 377 & 96 & 618 & 53 & 922 \\
+16 & 101 & 585 & 101 & 953 & 103 & 1{,}385 & 103 & 1{,}881 \\
+64 & 297 & 2{,}125 & 296 & 3{,}260 & 298 & 4{,}460 & 304 & 5{,}725 \\
+256 & 1{,}081 & 8{,}281 & 1{,}080 & 12{,}488 & 1{,}083 & 16{,}760 & 1{,}084 & 21{,}097 \\
 \midrule
-2 & 662 & 1{,}888 & 830 & 2{,}240 & 1{,}002 & 2{,}608 & 1{,}183 & 3{,}016 \\
-4 & 833 & 2{,}448 & 1{,}006 & 2{,}736 & 1{,}187 & 3{,}104 & 1{,}361 & 3{,}496 \\
-8 & 1{,}195 & 3{,}600 & 1{,}401 & 3{,}792 & 1{,}585 & 4{,}064 & 1{,}766 & 4{,}392 \\
-16 & 1{,}944 & 5{,}936 & 2{,}131 & 5{,}904 & 2{,}321 & 6{,}048 & 2{,}502 & 6{,}312 \\
-32 & 3{,}503 & 10{,}650 & 3{,}693 & 10{,}139 & 3{,}892 & 10{,}035 & 4{,}081 & 10{,}170 \\
-64 & 6{,}517 & 20{,}125 & 6{,}727 & 18{,}613 & 6{,}918 & 18{,}002 & 7{,}127 & 17{,}883 \\
-128 & 12{,}919 & 40{,}113 & 13{,}077 & 36{,}609 & 13{,}304 & 34{,}983 & 13{,}489 & 34{,}365 \\
-256 & 25{,}721 & 78{,}730 & 25{,}934 & 71{,}108 & 26{,}377 & 67{,}415 & 26{,}328 & 65{,}797 \\
-512 & 51{,}826 & 155{,}168 & 52{,}276 & 139{,}674 & 52{,}279 & 131{,}635 & 52{,}438 & 127{,}916 \\
-\bottomrule
-\end{tabular}\\[6pt]
-\begin{tabular}[t]{@{}r@{\hspace{1.1em}}r@{\hspace{0.8em}}r@{\hspace{1.1em}}r@{\hspace{0.8em}}r@{\hspace{1.1em}}r@{\hspace{0.8em}}r@{\hspace{1.1em}}r@{\hspace{0.8em}}r@{}}
-\toprule
 \multicolumn{9}{c}{\textbf{Relative Ratio (Ours / Ref)}} \\
 \midrule
-\multirow{2}{*}{\(\boldsymbol{P}\)} & \multicolumn{2}{c}{\textbf{3\(\times\)3}} & \multicolumn{2}{c}{\textbf{5\(\times\)5}} & \multicolumn{2}{c}{\textbf{7\(\times\)7}} & \multicolumn{2}{c}{\textbf{9\(\times\)9}} \\
-\cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(lr){6-7}\cmidrule(lr){8-9}
- & \textbf{LUT} & \textbf{FF} & \textbf{LUT} & \textbf{FF} & \textbf{LUT} & \textbf{FF} & \textbf{LUT} & \textbf{FF} \\
-\midrule
-2 & 1.44 & 2.68 & 1.30 & 2.17 & 1.17 & 1.83 & 1.07 & 1.59 \\
-4 & 1.49 & 2.47 & 1.32 & 2.00 & 1.19 & 1.59 & 1.08 & 1.47 \\
-8 & 1.45 & 2.21 & 1.21 & 1.68 & 1.04 & 1.42 & 0.92 & 1.26 \\
-16 & 1.41 & 1.97 & 1.11 & 1.43 & 0.93 & 1.16 & 0.82 & 0.99 \\
-32 & 1.43 & 1.80 & 1.15 & 1.26 & 0.97 & 0.99 & 0.86 & 0.83 \\
-64 & 1.35 & 1.68 & 1.07 & 1.15 & 0.90 & 0.89 & 0.77 & 0.73 \\
-128 & 1.29 & 1.63 & 1.03 & 1.11 & 0.86 & 0.85 & 0.74 & 0.69 \\
-256 & 1.24 & 1.54 & 0.99 & 1.05 & 0.83 & 0.80 & 0.71 & 0.66 \\
-512 & 1.20 & 1.46 & 0.97 & 1.40 & 0.81 & 0.66 & 0.69 & 0.63 \\
+4 & 0.09 & 0.20 & 0.06 & 0.28 & 0.10 & 0.32 & 0.04 & 0.39 \\
+16 & 0.07 & 0.19 & 0.05 & 0.23 & 0.04 & 0.26 & 0.03 & 0.30 \\
+64 & 0.06 & 0.18 & 0.05 & 0.20 & 0.04 & 0.22 & 0.03 & 0.23 \\
+256 & 0.05 & 0.16 & 0.04 & 0.18 & 0.03 & 0.20 & 0.03 & 0.21 \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-\begin{table}[t]
+\begin{table}[t]\footnotesize
 \centering
-\caption{On-chip BRAM utilization for a \(1024 \times 1024\) 8-bit image at \(P = 512\), compared against the row-major reference~\cite{stitt2018window}.}
+\caption{Block RAM (BRAM) usage across window sizes \(K \times K\) and parallelism factors \(P\). Our counts are 36~Kb blocks from the same post-synthesis Virtex UltraScale+ VU9P runs as Table~\ref{tab:combined}, for an image width of 2048 and 8-bit elements. Reference counts are Arria 10 M20K blocks of 20~Kb, taken from Table~1(b) of Stitt et al.~\cite{stitt2018window} for a maximum image size of \(2048 \times 2048\). The reduction is the reference count divided by ours.}
 \label{tab:bram_saving}
-\begin{tabular}{cccc}
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}r*{12}{r}@{}}
 \toprule
-\textbf{Window Size (\(K \times K\))} & \textbf{Ours (BRAMs)} & \textbf{Reference (BRAMs)} & \textbf{Reduction} \\
+\multirow{2}{*}{\(\boldsymbol{P}\)} & \multicolumn{3}{c}{3\(\times\)3} & \multicolumn{3}{c}{5\(\times\)5} & \multicolumn{3}{c}{7\(\times\)7} & \multicolumn{3}{c}{9\(\times\)9} \\
+\cmidrule(lr){2-4}\cmidrule(lr){5-7}\cmidrule(lr){8-10}\cmidrule(lr){11-13}
+ & \textbf{Ours} & \textbf{Ref.} & \textbf{Red.} & \textbf{Ours} & \textbf{Ref.} & \textbf{Red.} & \textbf{Ours} & \textbf{Ref.} & \textbf{Red.} & \textbf{Ours} & \textbf{Ref.} & \textbf{Red.} \\
 \midrule
-3\(\times\)3 & 4  & 515   & 128.75\(\times\) \\
-5\(\times\)5 & 8  & 721   & 90.13\(\times\) \\
-7\(\times\)7 & 10 & 927   & 92.70\(\times\) \\
-9\(\times\)9 & 15 & 1{,}133 & 75.53\(\times\) \\
+4 & 1 & 5 & 5.00\(\times\) & 2 & 7 & 3.50\(\times\) & 3 & 9 & 3.00\(\times\) & 4 & 11 & 2.75\(\times\) \\
+16 & 1 & 20 & 20.00\(\times\) & 2 & 28 & 14.00\(\times\) & 3 & 36 & 12.00\(\times\) & 4 & 44 & 11.00\(\times\) \\
+64 & 1 & 65 & 65.00\(\times\) & 2 & 91 & 45.50\(\times\) & 3 & 117 & 39.00\(\times\) & 4 & 143 & 35.75\(\times\) \\
+256 & 1 & 260 & 260\(\times\) & 2 & 364 & 182\(\times\) & 3 & 468 & 156\(\times\) & 4 & 572 & 143\(\times\) \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -226,20 +203,45 @@ Consistent with Section~\ref{subsec:storage_organization}, these standalone FPGA
 \end{tabular}
 \end{table}
 
-Three clear trends emerge from Tables~\ref{tab:combined}--\ref{tab:freq_scaling}:
-\begin{enumerate}
-    \item \textbf{Compact logic at low \(P\), and lower LUT usage than the reference at scale.}
-    At the Piccolo integration point (\(K = 3\), \(P = 8\)), the window buffer uses only 1{,}195~LUTs and 3{,}600~FFs.
-    At small \(P\) and small \(K\) (for example, \(P = 2\), \(3 \times 3\)), the merge unit adds a modest logic overhead relative to the reference (\(1.44\times\) LUTs and \(2.68\times\) FFs), though the absolute footprint remains small.
-    At larger \(P\) and \(K\), our design uses fewer LUTs than the reference. At \(P = 512\), it uses \(0.97\times\) the LUTs of the reference for \(5 \times 5\) windows, \(0.81\times\) for \(7 \times 7\), and \(0.69\times\) for \(9 \times 9\).
+Our window buffer uses fewer LUTs and FFs than the reference at every point in Table~\ref{tab:combined}. The LUT ratio ranges from \(0.03\) to \(0.10\), and the FF ratio ranges from \(0.16\) to \(0.39\).
 
-    \item \textbf{Substantially fewer BRAM banks at high parallelism.}
-    As modeled in Section~\ref{subsec:storage_organization}, hybrid column--row traversal stores the same \((K-1) \cdot I_c \cdot d\) overlap bits in a narrow, deep logical memory rather than splitting them across wide, shallow row buffers.
-    At \(P = 512\), our design uses 4 to 15~BRAM blocks compared to 515 to 1{,}133~BRAM blocks in the row-major reference (Table~\ref{tab:bram_saving}). This is a BRAM reduction of \(75.53\times\) to \(128.75\times\) across \(3 \times 3\) through \(9 \times 9\) windows.
-    If shallow reference buffers were instead held in logic, the BRAM gap would shrink and logic use would rise.
+As \(P\) grows, our LUT and FF counts grow, but more slowly than those of the reference. From \(P = 4\) to \(P = 256\), our LUT count grows by \(11\times\) to \(23\times\), while the reference grows by \(29\times\) to \(37\times\). The LUT ratio therefore falls as \(P\) increases: for \(3 \times 3\) windows, it drops from \(0.09\) at \(P = 4\) to \(0.05\) at \(P = 256\). The FF ratio falls in the same way.
 
-    \item \textbf{Stable synthesis frequency up to \(P = 512\).}
+As \(K\) grows, the FF count rises, because each window holds more elements. For \(P = 16\) and above, the LUT count hardly changes with \(K\). It stays between 101 and 103 at \(P = 16\), between 296 and 304 at \(P = 64\), and between 1{,}080 and 1{,}084 at \(P = 256\). At \(P = 4\), the LUT count is less regular (46 to 96). For \(5 \times 5\) and \(9 \times 9\), the overlap is a multiple of \(P\) rows, so no selection between sweeps is needed. The \(7 \times 7\) case needs a wider selection over more fill sweeps.
+
+The structure of our buffer helps explain why its logic usage is low. The buffer advances by one column per cycle, so each window register shifts by one column, and the columns of each aggregate vector are selected by wiring alone. Most of the remaining logic selects between the first sweep that produces windows and the later sweeps. The overlap of all columns is kept in one memory, instead of several separate row buffers.
+
+The reference generator is organized differently. It accepts a row-major input stream and realigns it with a variable-read FIFO and a pipelined barrel shifter~\cite{stitt2018window}. Our buffer receives input in hybrid order and needs no such realignment. To sustain clock frequency, the reference keeps at most one 2-to-1 multiplexer between registers, trading registers for speed. It also rounds its window registers up to a multiple of \(P\) columns, which for \(P \ge K\) is \(2P\) columns, compared with \(P+K-1\) in our buffer. Stitt et al.\ do not report how their resources are divided among these parts, so these differences are likely contributors to the gap rather than a measured breakdown.
+
+In Table~\ref{tab:bram_saving}, our BRAM count depends only on \(K\). It is 1, 2, 3, and 4 blocks for \(3 \times 3\), \(5 \times 5\), \(7 \times 7\), and \(9 \times 9\) windows, and it stays the same from \(P = 4\) to \(P = 256\). These measured counts match Equation~(\ref{eq:nhyb}) exactly at all 16 points. The overlap memory is \((K-1) \cdot 8\) bits wide and 2048 words deep, and a 36~Kb block of that depth holds 18 bits, so the equation gives \(\lceil (K-1) \cdot 8 / 18 \rceil\) blocks.
+
+The reference count grows with \(P\). From \(P = 4\) to \(P = 256\), it rises from 5 to 260 blocks for \(3 \times 3\) windows and from 11 to 572 blocks for \(9 \times 9\) windows. In the row-major model of Section~\ref{subsec:storage_organization}, each row buffer is \(P \cdot d\) bits wide and \(I_c / P\) words deep, so a larger \(P\) makes each buffer wider and shallower, and more blocks are needed. The block-count reduction therefore grows with \(P\): it is \(2.75\times\) to \(5.00\times\) at \(P = 4\) and \(143\times\) to \(260\times\) at \(P = 256\). At each \(P\), the reduction is largest for the smallest window.
+
+The two counts use blocks of different sizes. Our blocks hold 36~Kb, while the Arria 10 M20K blocks of the reference hold 20~Kb, so a ratio of block counts favors our design. If each block is weighted by its capacity, the reduction is \(1.53\times\) to \(2.78\times\) at \(P = 4\) and \(79.44\times\) to \(144.44\times\) at \(P = 256\). If the reference held its shallow buffers in logic instead, the BRAM gap would shrink and its logic use would rise.
+
     Table~\ref{tab:freq_scaling} shows that the window buffer runs at 286~MHz for \(P = 1\), holds a flat 250~MHz from \(P = 2\) through \(P = 64\), and still closes timing at 200~MHz up to \(P = 512\).
     Scaling to high parallelism therefore does not collapse clock frequency despite the wider merge tree.
     At \(P = 512\) and 200~MHz with 8-bit pixels, supplying one \(P\)-element strip per cycle requires 102.4~GB/s for the input alone. This bandwidth is within the range offered by high-bandwidth memory (HBM) FPGAs.
-\end{enumerate}
+
+To measure the runtime-configurable window buffer together with the whole processor, we also synthesized the complete Piccolo core at \(P = 16\) in scalar drain mode. We used the same Virtex UltraScale+ VU9P FPGA and Vivado 2027.1 as for Table~\ref{tab:combined}, with a 100~MHz timing constraint. Table~\ref{tab:core_area} reports the post-synthesis results. At runtime, this core can switch \(K\) among 3, 5, 7, and 9 and adjust \(I_c\) for slices up to 2048 elements wide. The line buffer is the memory module of Section~\ref{subsec:memory_module}, and the wrapper is the logic that connects the window buffer to the core.
+
+\begin{table}[ht]\footnotesize
+\centering
+\caption{LUT and FF usage of the whole Piccolo core with the runtime-configurable window buffer at \(P = 16\), using scalar drain. Rest of core equals stock Piccolo. Wrapper and integration includes the change in the rest of the core caused by adding the buffer. Stock Piccolo uses 2 BRAM blocks of 36~Kb, and the core with the buffer uses 6.}
+\label{tab:core_area}
+\setlength{\tabcolsep}{8pt}
+\begin{tabular}{@{}lrr@{}}
+\toprule
+\textbf{Part} & \textbf{LUT} & \textbf{FF} \\
+\midrule
+Line buffer & 352 & 142 \\
+Merge unit & 23 & 1{,}740 \\
+Wrapper and integration & 6{,}152 & 12{,}827 \\
+Rest of core & 11{,}982 & 6{,}202 \\
+\midrule
+Total & 18{,}509 & 20{,}911 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The window buffer itself is small: the line buffer and the merge unit together use 375 LUTs and 1{,}882 FFs. Most of the area added over stock Piccolo (the core without the window buffer) is the wrapper and integration logic, which buffers output windows for scalar drain.

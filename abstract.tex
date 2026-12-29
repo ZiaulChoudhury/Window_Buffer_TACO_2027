@@ -4,5 +4,5 @@ Traditional window buffers employ row-major or column-major buffering strategies
 
 The paper presents a novel scalable window buffer architecture employing a hybrid column-row traversal strategy. The design stores the same overlap bits, but its number of memory banks does not depend on $P$. This enables scalable, memory-efficient spatial accelerators and leaves more on-chip BRAM available for other functions.
 
-Post-place-and-route results on a Virtex-7-690t FPGA show a BRAM reduction of $75.53\times$ to $128.75\times$ relative to a row-major reference at $P = 512$, across $3\times 3$ through $9\times 9$ windows. Logic utilization shows moderate increases in LUTs and flip-flops at low parallelism but becomes more efficient at higher parallelism levels.
+Post-synthesis results on a Virtex UltraScale+ VU9P FPGA show a BRAM reduction of $2.75\times$ to $260\times$ relative to a row-major reference, across $3\times 3$ through $9\times 9$ windows and $P$ from 4 to 256. Over the same points, the window buffer uses \(0.03\times\) to \(0.10\times\) the lookup tables and \(0.16\times\) to \(0.39\times\) the flip-flops of the reference.
 \end{abstract}
