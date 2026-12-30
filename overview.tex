@@ -12,7 +12,7 @@ Figure~\ref{fig:steaming_schemes} compares three orders in which the slice can b
 
 \begin{figure}[H]
 \centering
-\includegraphics[width=\textwidth]{figures/sec21_traversal.eps}
+\includegraphics[width=0.7\textwidth]{figures/sec21_traversal.eps}
 \caption{Data retained by the three traversal orders, and how that data is stored, for $K=3$ and $P=2$. In part~(a), a row-major traversal keeps $K-1$ complete rows, because those rows are still needed by the windows further to the right. In part~(b), a column-major traversal keeps $K-1$ complete columns, because those columns are still needed by the windows further below. In part~(c), the hybrid column--row traversal keeps only the $K-1$ overlapping elements of each column, and the earlier rows of that column are discarded. Part~(c) also marks sweep~$s$ and the next sweep~$s+1$: the return arrow shows that the traversal leaves a column and comes back to it only when the next sweep begins, one band lower. Green marks retained data, orange marks the strip delivered in the current cycle, and gray marks data that is no longer needed. The drawings on the right show how the retained data of each order is stored. Row-major stores it in $K-1$ separate row buffers, with $P$ elements side by side. Column-major stores it in $K-1$ separate column buffers, with $P$ elements side by side. Hybrid stores it in one memory, with the $K-1$ elements of one column together.}
 \label{fig:steaming_schemes}
 \end{figure}

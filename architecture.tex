@@ -35,7 +35,7 @@ The \emph{merge unit} assembles complete $K \times K$ windows from the aligned c
 
 \begin{figure}[t]
 \centering
-\includegraphics[width=\textwidth]{figures/merge_unit_grid.eps}
+\includegraphics[width=0.7\textwidth]{figures/merge_unit_grid.eps}
 \caption{Organization of the merge unit. Each aligned column from the memory module shifts the shared grid of $P + K_{\text{max}} - 1$ rows by $K_{\text{max}}$ columns by one column. Window~$i$ is read from the $K_{\text{max}} \times K_{\text{max}}$ block that starts at grid row~$i$, and a smaller $K$ uses the top-left $K \times K$ sub-block of each block. A column counter gates the output beat of $P$ windows while the grid fills at the start of each sweep.}
 \label{fig:merge_unit}
 \end{figure}
