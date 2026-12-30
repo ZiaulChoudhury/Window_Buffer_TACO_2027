@@ -4,5 +4,5 @@ Traditional window buffers traverse the input row by row or column by column. Th
 
 The paper presents a novel scalable window buffer architecture that reads short vertical strips while moving across each row. The design stores the same overlap bits, but its number of memory banks does not depend on $P$. The buffer serves field-programmable gate arrays, called FPGAs, and central processing units, called CPUs. It leaves more on-chip block RAM for other uses.
 
-Post-synthesis results on a Virtex UltraScale+ VU9P FPGA show a block RAM reduction of $2.75\times$ to $260\times$ relative to a row-major reference, across $3\times 3$ through $9\times 9$ windows and $P$ from 4 to 256. Over the same points, the window buffer reduces lookup table usage by \(10.38\times\) to \(34.19\times\) and flip-flop usage by \(2.58\times\) to \(6.17\times\).
+Post-synthesis results on a Virtex UltraScale+ VU9P FPGA show a block RAM reduction of $2.75\times$ to $260\times$ relative to a row-major reference, across $3\times 3$ through $9\times 9$ windows and $P$ from 4 to 256.
 \end{abstract}
