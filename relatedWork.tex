@@ -1,67 +1,52 @@
 \section{Related Work}
 \label{sec:related}
 
-We begin with standalone spatial accelerators and then move toward designs that sit closer to a processor. For each class, we note how often an interior element is read from nearby memory during steady operation.
+On a general-purpose CPU, the cache hierarchy keeps reused data close to the core, but the program must still form each window.
+The \texttt{im2col} transform does this by copying each input element once per filter tap, so that a convolution becomes a matrix product~\cite{chellapilla2006im2col}.
+This copying enlarges the working set by about \(K^{2}\).
+YaConv reduces that expansion by packing each element once~\cite{korostelev2023yaconv}, and tiled direct convolution avoids it but still walks each neighbourhood in software~\cite{ferrari2023sconv}.
+Studies of stencil codes likewise show that cache misses and prefetching matter as much as cache size~\cite{kamil2005stencil,datta2009stencil}.
+Hardware can move this reuse closer to memory: Casper places stencil units next to the last-level cache~\cite{denzler2023casper}, and Buffets stage data in explicit tiles~\cite{pellauer2019buffets}.
+Buffets do not assemble \(K \times K\) windows, and none of these techniques delivers complete windows to a core as our window buffer does.
 
-\subsection{Standalone FPGA and Spatial-Accelerator Line and Window Buffers}
-\label{sec:related:fpga}
+One part of forming a window is generating its addresses, and stream extensions take over that work in hardware.
+They build on decoupled access--execute architectures, which separate memory access from execution through queues~\cite{smith1982dae}.
+Stream Semantic Registers map regular address sequences onto registers and so remove explicit loads from dense loops~\cite{schuiki2021ssr}.
+Snitch pairs such a streamer with a small control core~\cite{zaruba2021snitch}.
+Later extensions support sparse and indirect streams~\cite{scheffler2023sssr}, which SARIS uses for stencil addresses~\cite{scheffler2024saris}, and DX100 reorders and combines bulk indirect accesses~\cite{khadem2025dx100}.
+Like a streamer, our buffer spares the core from computing addresses.
+A streamer, however, keeps no overlap between rows and may re-read an element up to \(K^{2}\) times, while our buffer retains that overlap.
 
-Standalone FPGA designs store recent rows or lines of an input image to form windows~\cite{bailey2011embedded,wong2017swim,shi2019,kyriakos2022,kang2022,kang2023sensors,chi2020,mayer2024,flowpix2023}.
-Stitt et al.\ store complete rows and replicate the window pipeline, so more windows per cycle require more memory banks~\cite{stitt2016parallel,stitt2018window}.
-SODA minimizes reuse-buffer capacity for parallel stencil computations on FPGAs, but it splits that storage into up to \(P(K-1)\) narrow buffers so the buffer and bank count still grows with \(P\)~\cite{chi2018soda}.
-SASA extends SODA for FPGAs with high-bandwidth memory by balancing on-chip buffering against off-chip bandwidth and coalescing distributed buffers into \(K-1\) row-shaped buffers, yet its bank count still grows with \(P\) once \(P \cdot d\) exceeds one bank's width~\cite{tian2023}.
-ImaGen packs multiple row-major line buffers from different pipeline stages into shared memory blocks to reduce under-utilization, whereas our hybrid layout avoids wide, shallow banks within each stage~\cite{ujjainkar2023}.
-Unified Buffer provides compiler-managed memory for multi-dimensional data on spatial accelerators, rather than a narrow, \(P\)-independent bank organization attached to a CPU datapath~\cite{liu2023unified}.
+Software can retain the overlap itself in vector registers.
+A common schedule holds \(K\) rows in these registers and aligns each window with slide or gather operations.
+RISC-V vector processors~\cite{riscvv2021,platzer2021vicuna,cavalcante2020ara,zhao2024saturn,cavalcante2022spatz} and ARM and x86 SIMD units~\cite{arm2013neon,stephens2017sve,intel2024sdm,georganas2018anatomy} support this pattern.
+It re-reads edge data from the L1 data cache and occupies more vector registers as \(K\) grows.
+SLIDEX removes some of this alignment work with a vector instruction set extension that rotates operands in hardware~\cite{taranco2023slidex,taranco2024slidex}.
+Because SLIDEX targets one-dimensional windows, a two-dimensional operation still needs several instructions to combine results across rows, and its storage is tied to the vector register length.
+Keeping the two-dimensional overlap in memory beside the L1 data cache, as we do, frees those registers, yields complete \(K \times K\) windows, and also serves scalar cores.
 
-\paragraph{Where we differ.}
-Classic line buffers read each interior element about once, but their bank count grows linearly with \(P\); ours uses one deep memory.
-SODA's capacity optimality assumes a fixed traversal order.
-Hybrid column--row traversal departs from that order.
-
-\subsection{CPU Instruction-Set Stream Extensions}
-\label{sec:related:isa}
-
-Decoupled-access designs and CPU stream extensions generate sequences of addresses for a core, covering regular, sparse, and indirect accesses~\cite{smith1982dae,schuiki2021ssr,zaruba2021snitch,scheffler2023sssr,scheffler2024saris,khadem2025dx100}.
-
-\paragraph{Where we differ.}
-Streamers such as Snitch re-read an element up to \(K^{2}\) times and use storage independent of \(K\), but our buffer keeps the overlap between rows.
-
-\subsection{SIMD and Vector Software Line-Buffering}
-\label{sec:related:simd}
-
-Vector software on RISC-V, ARM, and x86 keeps \(K\) rows in vector registers and uses slide or gather operations to align each window~\cite{riscvv2021,platzer2021vicuna,cavalcante2020ara,zhao2024saturn,cavalcante2022spatz,arm2013neon,stephens2017sve,intel2024sdm,georganas2018anatomy}.
-
-\paragraph{Where we differ.}
-Vector software re-reads edge data from L1 and needs more vector registers as \(K\) grows, whereas our buffer serves both scalar and vector cores.
-
-\subsection{Hardware Vector Instruction-Set Extensions for Sliding Windows}
-\label{sec:related:slidex}
-
-SLIDEX is a hardware vector instruction set extension that adds dedicated operand rotation to a vector pipeline for sliding-window processing~\cite{taranco2023slidex,taranco2024slidex}.
-
-\paragraph{Where we differ.}
-SLIDEX targets one-dimensional windows, re-reads rows for two-dimensional ones, and uses storage tied to vector register length, whereas our buffer delivers complete \(K \times K\) windows.
-
-\subsection{Tightly Coupled Coprocessors and Systolic Accelerators}
-\label{sec:related:mac}
-
-The Convolution Engine, Gemmini, ProCon-V, SPOTS, and POSIT-FMA-CNN add convolution or multiply--accumulate hardware beside a processor~\cite{qadeer2013convolution,genc2021gemmini,kamaleldin2026proconv,soltaniyeh2022spots,kumari2026posit}.
+Tightly coupled accelerators go further and handle two-dimensional windows together with the computation on them.
+The Convolution Engine adds specialized convolution support to a processor~\cite{qadeer2013convolution}, and Gemmini generates a systolic array with a scratchpad and a data-movement engine~\cite{genc2021gemmini}.
+ProCon-V arranges windows into a matrix in hardware for a systolic convolution engine on a RISC-V core~\cite{kamaleldin2026proconv}.
+SPOTS similarly pairs such hardware with a systolic array for sparse convolutional networks~\cite{soltaniyeh2022spots}, and POSIT-FMA-CNN fuses multiply--accumulate, activation, and pooling in single instructions~\cite{kumari2026posit}.
 Standard coprocessor interfaces define how such units attach to a core~\cite{asanovic2016rocket,openhw2024cvxif}.
+In these designs, data is reused inside a multiply--accumulate datapath, so other kernels do not benefit.
+Separating window formation from arithmetic lets the same windows serve convolution, filtering, and other sliding-window kernels, and our design follows that principle.
 
-\paragraph{Where we differ.}
-These multiply--accumulate units read from a scratchpad or memory and use storage weakly tied to \(P\); our buffer serves any kernel.
+Dedicated hardware for forming windows is well established in FPGA accelerators, where it is called a line buffer.
+A line buffer holds the previous \(K-1\) rows of a streamed image, so each interior element is read about once~\cite{bailey2011embedded}.
+SWIM spreads this storage across block memories~\cite{wong2017swim}, D-SWIM lets the image size change at run time~\cite{shi2019}, and Kyriakos et al.\ use one shift register per row~\cite{kyriakos2022}.
+AoCStream keeps \(K-1\) rows for each convolution~\cite{kang2022,kang2023sensors}, Mayer et al.\ fill stencil-specific buffers with wide bursts~\cite{mayer2024}, and FlowPix forms windows from stored rows~\cite{flowpix2023}.
+Forming several windows per cycle makes this row-based organization costly.
+Stitt et al.\ store complete rows and replicate the window pipeline, so the number of memory banks grows with \(P\)~\cite{stitt2016parallel,stitt2018window}.
 
-\subsection{Cache-Locality Transformations, Software Tiling, and On-Chip Reuse Buffers}
-\label{sec:related:cache}
-
-The \texttt{im2col} transform copies each input once per filter tap, while YaConv and tiled direct convolution reduce this copying~\cite{chellapilla2006im2col,korostelev2023yaconv,ferrari2023sconv}.
-Other work studies stencil cache misses, places stencil units near the cache, or stages data in explicit tiles~\cite{kamil2005stencil,datta2009stencil,denzler2023casper,pellauer2019buffets}.
-
-\paragraph{Where we differ.}
-These methods still make redundant L1 loads, and their storage grows with tile shape, but our buffer delivers complete windows.
-
-\subsection{Summary Comparison}
-\label{sec:related:summary}
-
-Each earlier class addresses only part of the problem.
-Our window buffer reads each strip once, and its bank count stays near-constant as \(P\) grows. It keeps the overlap beside the core and leaves the arithmetic to the core.
+Several frameworks reorganize these buffers to use on-chip memory better.
+SODA minimizes reuse-buffer capacity for parallel stencils, but it splits the storage into up to \(P(K-1)\) narrow buffers, so the buffer and bank count still grows with \(P\)~\cite{chi2018soda}.
+Chi and Cong reduce repeated stencil computation while keeping a conventional line buffer~\cite{chi2020}.
+SASA extends SODA for high-bandwidth memory, trading on-chip buffering against off-chip bandwidth~\cite{tian2023}.
+It merges the buffers into \(K-1\) row-shaped ones, whose bank count grows with \(P\) once \(P \cdot d\) exceeds the width of one bank.
+ImaGen packs line buffers from different pipeline stages into shared memory blocks~\cite{ujjainkar2023}, and Unified Buffer offers compiler-managed memory for multi-dimensional data on spatial accelerators~\cite{liu2023unified}.
+SODA's capacity optimality, like the row-based designs above, assumes a fixed traversal order.
+The hybrid column--row traversal departs from that order, so the \(K-1\) overlapping elements of each column fit in one deep memory.
+This avoids wide, shallow banks within each stage and keeps the bank count independent of \(P\).
+Placing this buffer beside a processor, rather than inside a standalone accelerator, brings the same reuse to general-purpose code.
