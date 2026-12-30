@@ -26,7 +26,7 @@ Lookup table (LUT), flip-flop (FF), and block RAM (BRAM) usage is measured after
 UltraRAM was disabled in these runs, so all on-chip storage is mapped to block RAM.
 All resource counts are post-synthesis, while maximum clock frequency is measured after place-and-route in Vivado~2025.1 on a Virtex-7-690t FPGA.
 We compare these resources against the row-major reference window buffer~\cite{stitt2018window}, taking the reference LUT, FF, and BRAM values directly from Table~1(b) of that work.
-All FPGA measurements in this paper are restricted to hardware resources and clock frequency.
+We also estimate whole-core power after place-and-route on the VU9P.
 
 \subsection{End-to-End 2D Vision Kernel Evaluation}
 \label{subsec:exp5_vision_kernels}
@@ -250,3 +250,25 @@ Total & 18{,}509 & 20{,}911 \\
 
 Compared with the original Piccolo, the core with the window buffer uses 54.5\% more LUTs and 237\% more FFs. Its BRAM usage rises from 2 to 6 blocks of 36~Kb. The line buffer and the merge unit themselves use only 375 LUTs and 1{,}882 FFs, including the 1{,}728-bit shared \(24 \times 9 \times 8\) grid of Section~\ref{subsec:merge_unit}. Wrapper and integration account for 94\% of the added LUTs and 87\% of the added FFs.
 For scalar drain, the wrapper copies each output beat of 16 windows while feeding them into the drain queue. This copy uses 10{,}368 FFs but holds only 1{,}728 distinct bits. Reading windows directly from the shared grid could remove that copy. Most added LUTs are in the drain queue, which uses 5{,}279 LUTs. The rest of the core grows by 275 LUTs and 73 FFs, including differences from synthesis optimization. This cost applies to scalar drain, which ran slower than scalar code in Section~\ref{subsec:exp5_vision_kernels}.
+
+Table~\ref{tab:core_power} breaks down the dynamic power of both cores, the power consumed when circuits switch. Vivado estimated it after place-and-route on the same VU9P at 100~MHz, from a gate-level simulation of one \(64 \times 32\) Sobel frame. The original core runs Sobel in software; the other uses scalar drain. We exclude static power and packing (Section~\ref{subsec:host_packing}), and did not clear the data cache beforehand.
+
+\begin{table}[ht]\scriptsize
+\centering
+\caption{Rounded dynamic power (mW) and energy for one \(64 \times 32\) Sobel frame (\(P = 16\)).}
+\label{tab:core_power}
+\setlength{\tabcolsep}{1.8pt}
+\begin{tabular}{@{}l*{4}{r}@{\hspace{8pt}}*{4}{r}@{\hspace{8pt}}*{5}{r}@{\hspace{8pt}}r@{\hspace{8pt}}rr@{}}
+\toprule
+ & \multicolumn{4}{c}{Window buffer (27)} & \multicolumn{4}{c}{Rest of core} & \multicolumn{5}{c}{By resource} & & & \\
+\cmidrule(lr){2-5}\cmidrule(lr){6-9}\cmidrule(lr){10-14}
+ & \begin{tabular}[b]{@{}c@{}}Line\\buffer\end{tabular} & \begin{tabular}[b]{@{}c@{}}Merge\\unit\end{tabular} & \begin{tabular}[b]{@{}c@{}}Drain\\queue\end{tabular} & \begin{tabular}[b]{@{}c@{}}Other\\wrapper\end{tabular} & \begin{tabular}[b]{@{}c@{}}Instr.\\cache\end{tabular} & \begin{tabular}[b]{@{}c@{}}Data\\cache\end{tabular} & \begin{tabular}[b]{@{}c@{}}AXI4\\fabric\end{tabular} & \begin{tabular}[b]{@{}c@{}}Other\\core\end{tabular} & \begin{tabular}[b]{@{}c@{}}Clock\\net\end{tabular} & Wires & Logic & BRAM & \begin{tabular}[b]{@{}c@{}}Arith.\\blocks\end{tabular} & Total & \begin{tabular}[b]{@{}c@{}}Cycles\\(k)\end{tabular} & \begin{tabular}[b]{@{}c@{}}Energy\\(nJ/win.)\end{tabular} \\
+\midrule
+Original & -- & -- & -- & -- & 42 & 6 & 6 & 12 & 15 & 26 & 21 & 3 & 2 & 66 & 68.5 & 24.3 \\
+With buffer & 5 & 2 & 4 & 16 & 44 & 3 & 3 & 11 & 27 & 31 & 21 & 7 & 2 & 88 & 89.7 & 42.4 \\
+Difference & \(+5\) & \(+2\) & \(+4\) & \(+16\) & \(+2\) & \(-3\) & \(-3\) & \(-1\) & \(+12\) & \(+5\) & 0 & \(+4\) & 0 & \(+22\) & \(+31\%\) & \(+75\%\) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The window buffer adds 27~mW, of which only 7~mW is in the line buffer and merge unit. The drain queue and other wrapper logic for scalar drain use 20~mW. The remainder of the core draws 5~mW less, mainly in the data cache and AXI4 fabric, so the net increase is 22~mW. The clock network accounts for 12~mW of it, consistent with the roughly 14{,}700 added FFs. The instruction cache remains the largest consumer because software still reads each window and computes Sobel. Scalar drain also takes 31\% more cycles (Section~\ref{subsec:exp5_vision_kernels}), so dynamic energy per window rises by about 75\%. We did not estimate power for vector drain.
