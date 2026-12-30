@@ -42,7 +42,7 @@ To separate the benefit of the window buffer from that of a wide consumer, we ev
     \item \textbf{Memory-fed vector functional unit (\emph{Mem-Fed VecFU}):} To isolate the window buffer's own gain, this baseline uses the exact same experimental vector instructions but fills the \(3 \times 3\) vector register directly from memory with scalar loads and lane-insert instructions, bypassing the window buffer.
 \end{itemize}
 
-\begin{table}[t]\scriptsize
+\begin{table}[H]\scriptsize
 \centering
 \caption{Speedup comparison on six \(3 \times 3\) 2D vision kernels at \(128 \times 128\) (\(P = 8\), cold L1 data cache). Values above \(1.00\times\) indicate faster execution. \emph{Mem-Fed VecFU} feeds the experimental vector unit directly from memory without the window buffer. Under speedup versus scalar \texttt{-O3}, \emph{WB + VecFU} is drain-only. On the right, drain-only excludes software packing into 64-bit beats, whereas end-to-end includes packing.}
 \label{tab:exp5_vision_kernels}
@@ -62,6 +62,7 @@ Canny NMS         & 0.83$\times$ & \textbf{1.45$\times$} & \textbf{1.75$\times$}
 \bottomrule
 \end{tabular}
 \end{table}
+
 
 Table~\ref{tab:exp5_vision_kernels} summarizes the \(128 \times 128\) results.
 The \(16 \times 16\) runs follow the same trend closely (\(1.68\times\)--\(4.77\times\) drain-only and \(1.61\times\)--\(3.23\times\) end-to-end over \emph{Mem-Fed VecFU}), showing that the speedup holds once the frame exceeds the 4~KiB L1 data cache.
@@ -100,7 +101,7 @@ To separate this consumer-side stall from the behavior of the window buffer itse
 Pipeline efficiency is the number of cycles in which the window buffer produces valid windows divided by the total cycles from the first accepted input to the last output.
 Table~\ref{tab:pipeline_efficiency_summary} reports it for one 8-bit input plane across frame size, window size \(K\), and parallelism \(P\).
 
-\begin{table}[t]\small
+\begin{table}[H]\small
 \centering
 \caption{Measured pipeline efficiency (\%) of the standalone window buffer.}
 \label{tab:pipeline_efficiency_summary}
@@ -136,7 +137,7 @@ Table~\ref{tab:combined} reports LUT and FF usage for \(K \in \{3, 5, 7, 9\}\) a
 Table~\ref{tab:bram_saving} compares on-chip BRAM usage at the same points, and Table~\ref{tab:freq_scaling} reports post-place-and-route maximum clock frequency across \(P = 1\) through \(512\).
 Consistent with Section~\ref{subsec:storage_organization}, these standalone FPGA synthesis measurements evaluate the window buffer assuming that input already arrives in hybrid traversal order.
 
-\begin{table}[t]\footnotesize
+\begin{table}[H]\footnotesize
 \centering
 \caption{Lookup table (LUT) and flip-flop (FF) usage across window sizes \(K \times K\) and parallelism factors \(P\). Reference values are taken from Table~1(b) of Stitt et al.~\cite{stitt2018window}, measured on an Arria 10 GX1150 FPGA with a maximum image size of \(2048 \times 2048\). Our values are post-synthesis results from Vivado 2027.1 on a Virtex UltraScale+ VU9P FPGA for an image width of 2048 and 8-bit elements. Ratios below \(1.00\) indicate lower logic usage in our design.}
 \label{tab:combined}
@@ -171,7 +172,18 @@ Consistent with Section~\ref{subsec:storage_organization}, these standalone FPGA
 \end{tabular}
 \end{table}
 
-\begin{table}[t]\footnotesize
+
+Our window buffer uses fewer LUTs and FFs than the reference at every point in Table~\ref{tab:combined}. The LUT ratio ranges from \(0.03\) to \(0.10\), and the FF ratio ranges from \(0.16\) to \(0.39\).
+
+As \(P\) grows, our LUT and FF counts grow, but more slowly than those of the reference. From \(P = 4\) to \(P = 256\), our LUT count grows by \(11\times\) to \(23\times\), while the reference grows by \(29\times\) to \(37\times\). The LUT ratio therefore falls as \(P\) increases: for \(3 \times 3\) windows, it drops from \(0.09\) at \(P = 4\) to \(0.05\) at \(P = 256\). The FF ratio falls in the same way.
+
+As \(K\) grows, the FF count rises, because each window holds more elements. For \(P = 16\) and above, the LUT count hardly changes with \(K\). It stays between 101 and 103 at \(P = 16\), between 296 and 304 at \(P = 64\), and between 1{,}080 and 1{,}084 at \(P = 256\). At \(P = 4\), the LUT count is less regular (46 to 96). For \(5 \times 5\) and \(9 \times 9\), the overlap is a multiple of \(P\) rows, so no selection between sweeps is needed. The \(7 \times 7\) case needs a wider selection over more fill sweeps.
+
+The structure of our buffer helps explain why its logic usage is low. The buffer advances by one column per cycle, so each window register shifts by one column, and the columns of each aggregate vector are selected by wiring alone. Most of the remaining logic selects between the first sweep that produces windows and the later sweeps. The overlap of all columns is kept in one memory, instead of several separate row buffers.
+
+The reference generator is organized differently. It accepts a row-major input stream and realigns it with a variable-read FIFO and a pipelined barrel shifter~\cite{stitt2018window}. Our buffer receives input in hybrid order and needs no such realignment. To sustain clock frequency, the reference keeps at most one 2-to-1 multiplexer between registers, trading registers for speed. It also rounds its window registers up to a multiple of \(P\) columns, which for \(P \ge K\) is \(2P\) columns, compared with \(P+K-1\) in our buffer. Stitt et al.\ do not report how their resources are divided among these parts, so these differences are likely contributors to the gap rather than a measured breakdown.
+
+\begin{table}[H]\footnotesize
 \centering
 \caption{Block RAM (BRAM) usage across window sizes \(K \times K\) and parallelism factors \(P\). Our counts are 36~Kb blocks from the same post-synthesis Virtex UltraScale+ VU9P runs as Table~\ref{tab:combined}, for an image width of 2048 and 8-bit elements. Reference counts are Arria 10 M20K blocks of 20~Kb, taken from Table~1(b) of Stitt et al.~\cite{stitt2018window} for a maximum image size of \(2048 \times 2048\). The reduction is the reference count divided by ours.}
 \label{tab:bram_saving}
@@ -190,10 +202,10 @@ Consistent with Section~\ref{subsec:storage_organization}, these standalone FPGA
 \end{tabular}
 \end{table}
 
-\begin{table}[t]\small
+\begin{table}[H]\small
 \centering
 \setlength{\tabcolsep}{4.5pt}
-\caption{Post-place-and-route maximum clock frequency of our standalone window buffer on a Virtex-7-690t FPGA (\(3 \times 3\) windows, \(2048 \times 2048\) image, 8-bit elements) across parallelism factors \(P\). Unlike Tables~\ref{tab:combined}, \ref{tab:bram_saving}, and~\ref{tab:core_area}, which report post-synthesis results on a Virtex UltraScale+ VU9P FPGA, this sweep was measured after place-and-route on the Virtex-7-690t. Comparable frequencies are observed across the other evaluated window and image sizes.}
+\caption{Post-place-and-route maximum clock frequency of our standalone window buffer on a Virtex-7-690t FPGA (\(3 \times 3\) windows, \(2048 \times 2048\) image, 8-bit elements) across parallelism factors \(P\). Comparable frequencies are observed across the other evaluated window and image sizes.}
 \label{tab:freq_scaling}
 \begin{tabular}{lcccccccccc}
 \toprule
@@ -203,16 +215,6 @@ Consistent with Section~\ref{subsec:storage_organization}, these standalone FPGA
 \bottomrule
 \end{tabular}
 \end{table}
-
-Our window buffer uses fewer LUTs and FFs than the reference at every point in Table~\ref{tab:combined}. The LUT ratio ranges from \(0.03\) to \(0.10\), and the FF ratio ranges from \(0.16\) to \(0.39\).
-
-As \(P\) grows, our LUT and FF counts grow, but more slowly than those of the reference. From \(P = 4\) to \(P = 256\), our LUT count grows by \(11\times\) to \(23\times\), while the reference grows by \(29\times\) to \(37\times\). The LUT ratio therefore falls as \(P\) increases: for \(3 \times 3\) windows, it drops from \(0.09\) at \(P = 4\) to \(0.05\) at \(P = 256\). The FF ratio falls in the same way.
-
-As \(K\) grows, the FF count rises, because each window holds more elements. For \(P = 16\) and above, the LUT count hardly changes with \(K\). It stays between 101 and 103 at \(P = 16\), between 296 and 304 at \(P = 64\), and between 1{,}080 and 1{,}084 at \(P = 256\). At \(P = 4\), the LUT count is less regular (46 to 96). For \(5 \times 5\) and \(9 \times 9\), the overlap is a multiple of \(P\) rows, so no selection between sweeps is needed. The \(7 \times 7\) case needs a wider selection over more fill sweeps.
-
-The structure of our buffer helps explain why its logic usage is low. The buffer advances by one column per cycle, so each window register shifts by one column, and the columns of each aggregate vector are selected by wiring alone. Most of the remaining logic selects between the first sweep that produces windows and the later sweeps. The overlap of all columns is kept in one memory, instead of several separate row buffers.
-
-The reference generator is organized differently. It accepts a row-major input stream and realigns it with a variable-read FIFO and a pipelined barrel shifter~\cite{stitt2018window}. Our buffer receives input in hybrid order and needs no such realignment. To sustain clock frequency, the reference keeps at most one 2-to-1 multiplexer between registers, trading registers for speed. It also rounds its window registers up to a multiple of \(P\) columns, which for \(P \ge K\) is \(2P\) columns, compared with \(P+K-1\) in our buffer. Stitt et al.\ do not report how their resources are divided among these parts, so these differences are likely contributors to the gap rather than a measured breakdown.
 
 In Table~\ref{tab:bram_saving}, our BRAM count depends only on \(K\). It is 1, 2, 3, and 4 blocks for \(3 \times 3\), \(5 \times 5\), \(7 \times 7\), and \(9 \times 9\) windows, and it stays the same from \(P = 4\) to \(P = 256\). These measured counts match Equation~(\ref{eq:nhyb}) exactly at all 16 points. The overlap memory is \((K-1) \cdot 8\) bits wide and 2048 words deep, and a 36~Kb block of that depth holds 18 bits, so the equation gives \(\lceil (K-1) \cdot 8 / 18 \rceil\) blocks. All evaluated configurations use 8-bit elements (\(d = 8\)); wider elements such as \(d = 32\) increase the word width proportionally while keeping the bank count independent of \(P\).
 
@@ -224,11 +226,11 @@ The two counts use blocks of different sizes. Our blocks hold 36~Kb, while the A
     Scaling to high parallelism therefore does not collapse clock frequency despite the wider merge unit.
     At \(P = 512\) and 200~MHz on the Virtex-7-690t with 8-bit pixels, supplying one \(P\)-element strip per cycle requires 102.4~GB/s for the input alone; this rate is within the range offered by high-bandwidth memory (HBM) FPGAs, though closing timing at 200~MHz on the VU9P remains to be confirmed after place-and-route.
 
-To measure the runtime-configurable window buffer together with the whole processor, we also synthesized the complete Piccolo core at \(P = 16\) in scalar drain mode. We used the same Virtex UltraScale+ VU9P FPGA and Vivado 2027.1 as for Table~\ref{tab:combined}, with a 100~MHz timing constraint. Table~\ref{tab:core_area} reports the post-synthesis results. At runtime, this core can switch \(K\) among 3, 5, 7, and 9 and adjust \(I_c\) for slices up to 2048 elements wide. The line buffer is the memory module of Section~\ref{subsec:memory_module}, and the wrapper is the logic that connects the window buffer to the core.
+To measure the runtime-configurable window buffer together with the whole processor, we also synthesized the complete Piccolo core at \(P = 16\) in scalar drain mode. We used the same Virtex UltraScale+ VU9P FPGA and Vivado 2027.1 as for Table~\ref{tab:combined}, with a 100~MHz timing constraint. Table~\ref{tab:core_area} reports the post-synthesis results. At runtime, this core can switch \(K\) among 3, 5, 7, and 9 and adjust \(I_c\) for slices up to 2048 elements wide. The line buffer is the memory module of Section~\ref{subsec:memory_module}.
 
 \begin{table}[ht]\footnotesize
 \centering
-\caption{LUT and FF usage of the whole Piccolo core with the runtime-configurable window buffer at \(P = 16\), using scalar drain. Rest of core equals stock Piccolo. Wrapper and integration includes the change in the rest of the core caused by adding the buffer. Stock Piccolo uses 2 BRAM blocks of 36~Kb, and the core with the buffer uses 6.}
+\caption{LUT and FF usage of the whole Piccolo core with the runtime-configurable window buffer at \(P = 16\), using scalar drain. Rest of core is Piccolo without the window buffer. Wrapper and integration includes the change in the rest of the core caused by adding the buffer. Stock Piccolo uses 2 BRAM blocks of 36~Kb, and the core with the buffer uses 6.}
 \label{tab:core_area}
 \setlength{\tabcolsep}{8pt}
 \begin{tabular}{@{}lrr@{}}
@@ -245,4 +247,4 @@ Total & 18{,}509 & 20{,}911 \\
 \end{tabular}
 \end{table}
 
-The window buffer itself is small: the line buffer and the merge unit together use 375 LUTs and 1{,}882 FFs, with the merge unit's 1{,}740 FFs matching the 1{,}728-bit shared \(24 \times 9 \times 8\) grid of Section~\ref{subsec:merge_unit} plus a small amount of control state. Most of the area added over stock Piccolo (the core without the window buffer) is the wrapper and integration logic: for scalar drain, the wrapper holds a 10{,}368-bit copy of the 16 output windows while feeding them into the drain queue, which accounts for most of its FFs and LUTs. Reading windows directly from the shared grid would eliminate that copy.
+The window buffer itself is small: the line buffer and the merge unit together use 375 LUTs and 1{,}882 FFs, with the merge unit's 1{,}740 FFs matching the 1{,}728-bit shared \(24 \times 9 \times 8\) grid of Section~\ref{subsec:merge_unit} plus a small amount of control state. Most of the area added over the original Piccolo is the wrapper and integration logic: for scalar drain, the wrapper holds a 10{,}368-bit copy of the 16 output windows while feeding them into the drain queue, which accounts for most of its FFs and LUTs. Reading windows directly from the shared grid would eliminate that copy.

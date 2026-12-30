@@ -6,25 +6,26 @@ This section describes the architecture of the proposed window buffer. As in Sec
 
 The window buffer consists of two main components: a \emph{memory module} and a \emph{merge unit}. The memory module uses dual-ported on-chip memory to build \emph{aggregate vectors} from the incoming stream. Each aggregate vector holds the column elements shared by $P$ overlapping vertical windows spaced at stride one. For example, with $K=3$ and $P=3$, the aggregate vector $[1, 2, 3, 4, 5]$ contains the three column vectors $[1, 2, 3]$, $[2, 3, 4]$, and $[3, 4, 5]$. The merge unit accepts each aligned column from the memory module, shifts it into a shared two-dimensional register grid, and exposes $P$ overlapping $K\times K$ windows once $K$ columns of the sweep have arrived. In the example above, reading three consecutive columns produces three $3\times 3$ windows after three cycles. At runtime, a \emph{kernel register} sets the window dimension $K$, and a \emph{width register} sets the slice width $I_c$. The buffer's operation depends only on $I_c$ and not on the slice height.
 
-\begin{figure}
-\centering
- \includegraphics[scale=0.5]{figures/new_mem_design.eps}
-\caption{Schematic of the memory module, showing the initial-fill paths (blue), used until $K-1$ rows are stored, and the steady-state path (green). Aggregate vectors are sent to the merge unit after shift and concatenate operations.}
- \label{fig:detailed_design}
-\end{figure}
 
 \subsection{Memory Module}
 \label{subsec:memory_module}
 
 The memory module buffers, updates, and streams column data to the merge unit. The input stream delivers the slice to the memory module as a sequence of \emph{vertical strips}---contiguous elements from one column across consecutive rows---aligned to each column position in the slice.
 
-The memory module is implemented as a \emph{circular buffer} in dual-ported on-chip memory and operates as a First-In--First-Out (FIFO) queue. Independent read and write ports allow one column word $i$ to be dequeued while another word $i+j$ is enqueued in the same cycle, so new rows replace old ones without stalling. The buffer holds up to $I_{c,\text{max}}$ memory words, each of width $C = (K_{\text{max}} - 1) \times d$ bits, where $I_{c,\text{max}}$ is the maximum supported slice width $I_c$, $K_{\text{max}}$ is the maximum supported window dimension $K$, and $d$ is the bit-width of one element. Each memory word stores the vertical overlap for one column.
+The memory module is implemented as a \emph{circular buffer} in dual-ported on-chip memory and operates as a First-In--First-Out (FIFO) queue. Independent read and write ports allow one column word to be dequeued while another is enqueued in the same cycle, so new rows replace old ones without stalling. The buffer holds up to $I_{c,\text{max}}$ memory words, each of width $(K_{\text{max}} - 1) \times d$ bits, where $I_{c,\text{max}}$ is the maximum supported slice width $I_c$, $K_{\text{max}}$ is the maximum supported window dimension $K$, and $d$ is the bit-width of one element. Each memory word stores the vertical overlap for one column.
 
 Memory operation proceeds in two phases: the \emph{initial fill phase} and the \emph{steady-state phase}. During the \textbf{initial fill phase}, the module builds the vertical overlap of $K-1$ rows across all $I_c$ columns. The input arrives as $P$-element vertical strips. A row counter $C_r$ records how many rows have been loaded so far, advances by the incoming strip height after each horizontal sweep of $I_c$ transfers, and selects which write path drives the enqueue multiplexer.
 
 Two cases arise. When $P \ge K$, the first sweep already carries enough rows. For each column, the module forwards the $P$-element strip to the merge unit, which can form $P - K + 1$ windows for that column at once, and it stores the bottom overlap rows of the strip in memory. When $P < K$, one sweep is not enough. The module enqueues the first sweep directly and then runs further sweeps of $I_c$ transfers, shifting each incoming strip and combining it with the word already stored for that column, until $K-1$ rows are in place.
 
 After $K-1$ rows are stored, the memory module enters the \textbf{steady-state phase}. Each cycle, it joins the stored overlap of one column to that column's new strip and sends the result to the merge unit. It then stores the newest $K_{\text{max}}-1$ elements of the strip, keeping the write path independent of $K$. If $K < K_{\text{max}}$, the older stored elements are unused. A multiplexer aligns each column so that the top row of window~0 comes first. It shifts by $K_{\text{max}}-1$ elements on the first sweep and by $K_{\text{max}}-K$ elements afterward. At the end of each sweep, the column index returns to zero.
+
+\begin{figure}[H]
+\centering
+ \includegraphics[scale=0.5]{figures/new_mem_design.eps}
+\caption{Schematic of the memory module, showing the initial-fill paths (blue), used until $K-1$ rows are stored, and the steady-state path (green). Aggregate vectors are sent to the merge unit after shift and concatenate operations.}
+ \label{fig:detailed_design}
+\end{figure}
 
 For example, take $K = 3$ and $P = 3$ with $K_{\text{max}} = 3$. Here $P \ge K$, so the first sweep already supplies three-element strips such as $[r_1, r_2, r_3]$. For column $j$, the module aligns this strip to row~0 for the merge unit and stores its bottom two elements, $[r_2, r_3]$, as the vertical overlap. In steady state, the next strip of that column, $[r_4, r_5, r_6]$, is concatenated with $[r_2, r_3]$ to form the aggregate vector $[r_2, r_3, r_4, r_5, r_6]$. The module forwards this vector to the merge unit and writes back the last two elements, $[r_5, r_6]$, as the updated vertical context.
 
@@ -33,21 +34,24 @@ For example, take $K = 3$ and $P = 3$ with $K_{\text{max}} = 3$. Here $P \ge K$,
 
 The \emph{merge unit} assembles complete $K \times K$ windows from the aligned columns delivered by the memory module. Because adjacent vertical windows share rows and consecutive horizontal windows share columns, the merge unit does not keep a separate shift register for each of the $P$ windows. Instead, it holds one shared two-dimensional register grid of $P + K_{\text{max}} - 1$ rows by $K_{\text{max}}$ columns of $d$-bit elements (Figure~\ref{fig:merge_unit}).
 
-\begin{figure}[t]
-\centering
-\includegraphics[width=0.7\textwidth]{figures/merge_unit_grid.eps}
-\caption{Organization of the merge unit. Each aligned column from the memory module shifts the shared grid of $P + K_{\text{max}} - 1$ rows by $K_{\text{max}}$ columns by one column. Window~$i$ is read from the $K_{\text{max}} \times K_{\text{max}}$ block that starts at grid row~$i$, and a smaller $K$ uses the top-left $K \times K$ sub-block of each block. A column counter gates the output beat of $P$ windows while the grid fills at the start of each sweep.}
-\label{fig:merge_unit}
-\end{figure}
 
 
 Each accepted column shifts the entire grid horizontally by one column and enters column~0 (the newest column). Window~$i$, for $0 \le i < P$, is wired directly from the $K_{\text{max}} \times K_{\text{max}}$ block starting at grid row~$i$ and column~0. Because the memory module already aligns row~0 of the incoming column to the top of window~0 for every $K$, element $(x, y)$ of window~$i$ always sits at grid row $i + y$ and column~$x$. A smaller $K$ simply uses the $K \times K$ sub-block with $x < K$ and $y < K$; no element-level multiplexer controlled by $K$ is needed inside the merge unit.
 
-A column counter suppresses output during the first $K-1$ columns of each horizontal sweep while the grid fills, then emits one output beat per cycle for the remaining $I_c - K + 1$ columns, and resets at column $I_c - 1$. When $P \ge K$, the first sweep of a frame has $P - K + 1$ valid windows per beat, and later sweeps have $P$ valid windows per beat.
+A column counter suppresses output during the first $K-1$ columns of each horizontal sweep while the grid fills. It then emits one output beat for the remaining $I_c - K + 1$ columns. An output beat is a set of windows produced in one cycle. The counter resets at column $I_c - 1$. When $P \ge K$, the first sweep of a slice has $P - K + 1$ valid windows per beat, and later sweeps have $P$ valid windows per beat. From here on, we call a slice a frame.
+
 
 Storing one shared grid keeps the merge unit's register footprint at $(P + K_{\text{max}} - 1) \cdot K_{\text{max}} \cdot d$ bits, rather than the $P \cdot K_{\text{max}}^2 \cdot d$ bits that $P$ separate window registers would require. At $P = 16$, $K_{\text{max}} = 9$, and $d = 8$, the shared grid holds $24 \times 9 \times 8 = 1{,}728$ bits, compared with $10{,}368$ bits for sixteen separate $9 \times 9$ window registers.
+
 
 \subsection{Boundary Handling and Valid-Mode Windowing}
 \label{subsec:boundary_handling}
 
 The window buffer withholds output until $K-1$ rows are buffered and during the first $K-1$ columns of each sweep. It therefore implements \emph{valid-mode} windowing and emits only complete interior $K \times K$ windows. If an application requires padded image borders (such as zero- or edge-padded boundaries), software pads the input slice before sending it to the buffer. When the slice height is not a multiple of $P$, the final horizontal band is padded to $P$ rows; the buffer emits windows across all $P$ lanes of that band, including trailing windows that overlap the padding rows, and software discards those trailing windows.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.7\textwidth]{figures/merge_unit_grid.eps}
+\caption{Organization of the merge unit. Each aligned column from the memory module shifts the shared grid of $P + K_{\text{max}} - 1$ rows by $K_{\text{max}}$ columns by one column. Window~$i$ is read from the $K_{\text{max}} \times K_{\text{max}}$ block that starts at grid row~$i$, and a smaller $K$ uses the top-left $K \times K$ sub-block of each block. No windows are sent until the grid fills at the start of each sweep.}
+\label{fig:merge_unit}
+\end{figure}

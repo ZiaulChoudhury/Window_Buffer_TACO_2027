@@ -14,23 +14,23 @@ SWIM spreads window formation across FPGA block memories, and its memory use gro
 D-SWIM changes the image size at run time, but it still stores full-width lines~\cite{shi2019}.
 Kyriakos et al.\ form windows with one shift register per image row~\cite{kyriakos2022}.
 AoCStream keeps the \(K-1\) rows of each convolution, and its storage grows with the image width~\cite{kang2022,kang2023sensors}.
-SODA minimizes reuse-buffer capacity for parallel stencil computations on FPGAs under lexicographic traversal, but it splits that storage into up to \(P(K-1)\) narrow buffers so the buffer and bank count still grows with \(P\)~\cite{chi2018soda}. Chi and Cong reduce repeated stencil computation, while the buffer underneath remains a conventional line buffer~\cite{chi2020}.
+SODA minimizes reuse-buffer capacity for parallel stencil computations on FPGAs, but it splits that storage into up to \(P(K-1)\) narrow buffers so the buffer and bank count still grows with \(P\)~\cite{chi2018soda}. Chi and Cong reduce repeated stencil computation, while the buffer underneath remains a conventional line buffer~\cite{chi2020}.
 SASA extends SODA for FPGAs with high-bandwidth memory by balancing on-chip buffering against off-chip bandwidth and coalescing distributed buffers into \(K-1\) row-shaped buffers, yet its bank count still grows with \(P\) once \(P \cdot d\) exceeds one bank's width~\cite{tian2023}.
 ImaGen packs multiple row-major line buffers from different pipeline stages into shared memory blocks to reduce under-utilization, whereas our hybrid layout avoids wide, shallow banks within each stage~\cite{ujjainkar2023}.
-Unified Buffer provides a compiler-managed multi-dimensional push-memory abstraction for spatial accelerators, rather than a narrow, \(P\)-independent bank organization attached to a CPU datapath~\cite{liu2023unified}.
+Unified Buffer provides compiler-managed memory for multi-dimensional data on spatial accelerators, rather than a narrow, \(P\)-independent bank organization attached to a CPU datapath~\cite{liu2023unified}.
 Mayer et al.\ tile FPGA stencils and fill stencil-specific buffers with wide bursts~\cite{mayer2024}.
-FlowPix maps image pipelines onto an FPGA overlay that also forms windows from stored rows~\cite{flowpix2023}. Our window buffer complements FlowPix by also serving a general-purpose processor.
+FlowPix maps image pipelines onto an FPGA and forms windows from stored rows~\cite{flowpix2023}. Our window buffer complements FlowPix by also serving a general-purpose processor.
 
 \paragraph{Where we differ.}
-Although these designs differ in how they partition on-chip storage---from \(K-1\) full row buffers to SODA's capacity-minimal split across \(P(K-1)\) narrow buffers---their bank or buffer count still grows with \(P\). SODA's capacity optimality assumes lexicographic traversal order, which hybrid column--row traversal departs from: by keeping the \(K-1\) overlapping elements of each column in one deep memory, our bank count stays independent of \(P\). The same buffer can also sit beside a processor, rather than only inside a spatial accelerator.
+Although these designs differ in how they partition on-chip storage---from \(K-1\) full row buffers to SODA's capacity-minimal split across \(P(K-1)\) narrow buffers---their bank or buffer count still grows with \(P\). SODA's capacity optimality assumes a fixed traversal order. Hybrid column--row traversal departs from that order. It keeps the \(K-1\) overlapping elements of each column in one deep memory, so our bank count stays independent of \(P\). The same buffer can also sit beside a processor, rather than only inside a spatial accelerator.
 
-\subsection{CPU Instruction-Set Stream Extensions and Decoupled Access--Execute}
+\subsection{CPU Instruction-Set Stream Extensions}
 \label{sec:related:isa}
 
 Closer to the processor, the related mechanism is a stream of addresses. There is no buffer that keeps the overlap between windows.
 
 Smith splits operand access from execution and connects the two through queues~\cite{smith1982dae}.
-Stream Semantic Registers map affine address streams onto registers, and they remove explicit loads from dense loops~\cite{schuiki2021ssr}.
+Stream Semantic Registers map regular sequences of addresses onto registers, and they remove explicit loads from dense loops~\cite{schuiki2021ssr}.
 Snitch pairs a small control core with this streamer~\cite{zaruba2021snitch}.
 Later extensions add sparse and indirect streams~\cite{scheffler2023sssr}.
 SARIS maps stencil addresses onto those indirect streams~\cite{scheffler2024saris}.
@@ -58,7 +58,7 @@ Software line buffers spend vector registers on the stored rows, and a scalar co
 SLIDEX is a hardware vector instruction set extension that adds dedicated operand rotation to a vector pipeline for sliding-window processing~\cite{taranco2023slidex,taranco2024slidex}.
 
 \paragraph{Where we differ.}
-SLIDEX deliberately targets one-dimensional sliding windows in vector registers, so two-dimensional operations still require multiple instructions to accumulate across rows. Our window buffer retains two-dimensional overlap beside the L1 data cache and delivers complete \(K \times K\) windows to either a scalar or a vector consumer.
+SLIDEX deliberately targets one-dimensional sliding windows in vector registers, so two-dimensional operations still require multiple instructions to accumulate across rows. Our window buffer retains two-dimensional overlap beside the L1 data cache and delivers complete \(K \times K\) windows to the processor.
 
 \subsection{Tightly Coupled RISC-V Coprocessors and Systolic Multiply--Accumulate Accelerators}
 \label{sec:related:mac}
@@ -67,7 +67,7 @@ Beside a processor core, the nearby storage is often a scratchpad that feeds a m
 
 The Convolution Engine adds specialized convolution support to a processor to balance efficiency and flexibility~\cite{qadeer2013convolution}.
 Gemmini generates a systolic array with a scratchpad and a data-movement engine~\cite{genc2021gemmini}.
-ProCon-V attaches a systolic convolution engine to a RISC-V core and builds windows with a hardware \texttt{im2col} step~\cite{kamaleldin2026proconv}, and SPOTS similarly pairs a hardware \texttt{im2col} unit with a systolic matrix-multiplication array for sparse convolutional neural networks~\cite{soltaniyeh2022spots}.
+ProCon-V attaches a systolic convolution engine to a RISC-V core and arranges windows into a matrix in hardware~\cite{kamaleldin2026proconv}. SPOTS similarly pairs this kind of hardware with a systolic matrix-multiplication array for sparse convolutional neural networks~\cite{soltaniyeh2022spots}.
 POSIT-FMA-CNN adds instructions that fuse multiply--accumulate, activation, and pooling~\cite{kumari2026posit}.
 The Rocket Custom Coprocessor interface and the Core-V eXtension Interface standardise how such a unit attaches to a core~\cite{asanovic2016rocket,openhw2024cvxif}.
 
@@ -94,11 +94,11 @@ These methods improve locality, but the core still forms the windows and still r
 
 Table~\ref{tab:related_classes} compares these classes. Each earlier class keeps one part of the problem: stored overlap, cheaper addressing, vector staging, datapath reuse, or cache locality. Our window buffer keeps the overlap beside the core, reads each strip once, and leaves the arithmetic to the core.
 
-\begin{table*}[t]
+\begin{table}[H]
 \centering
 \caption{Qualitative comparison of seven architectural classes for 2D sliding-window formation.
 \(P\) is the number of windows delivered per cycle and \(K\) is the window dimension.
-L1/Mem intake is how often one interior element is read from nearby memory during steady operation.}
+Reads per element is how often one interior element is read from nearby memory during steady operation.}
 \label{tab:related_classes}
 \setlength{\tabcolsep}{2.2pt}
 \renewcommand{\arraystretch}{1.15}
@@ -108,7 +108,7 @@ L1/Mem intake is how often one interior element is read from nearby memory durin
 \textbf{Class} &
 \textbf{Placement} &
 \textbf{Stores 2D overlap} &
-\textbf{L1/Mem Intake per Pixel} &
+\textbf{Reads per Element} &
 \textbf{Any kernel} &
 \textbf{Scaling with \(P\)} &
 \textbf{This work} \\
@@ -132,7 +132,7 @@ Classic FPGA line buffers
 Vector software line buffers
 & Vector register file
 & Software \(K\) live rows
-& Halo re-reads from L1
+& Edge data re-read from L1
 & Yes
 & More vector registers as \(K\) grows
 & Overlap kept in local memory rather than vector registers \\
@@ -148,7 +148,7 @@ Vector software line buffers
 Systolic / multiply--add coprocessors (Gemmini)
 & Array plus large scratchpad
 & Reuse only inside the multiply--add array
-& Scratchpad or DMA traffic
+& Scratchpad or memory traffic
 & No; built around multiply--add
 & Weakly tied to \(P\)
 & Kernel-agnostic windows; core-sized storage \\
@@ -159,7 +159,7 @@ Software tiling and reuse buffers
 & Redundant L1 loads remain
 & Yes
 & Grows with tile shape
-& Native \(K \times K\) windows; no \texttt{im2col} \\
+& Native \(K \times K\) windows; no matrix copy \\
 \addlinespace
 \textbf{This work}: window buffer
 & Near-core L1; banked local memory
@@ -170,4 +170,4 @@ Software tiling and reuse buffers
 & Stateful 2D overlap in one deep memory; kernel-agnostic \\
 \bottomrule
 \end{tabular}
-\end{table*}
+\end{table}
