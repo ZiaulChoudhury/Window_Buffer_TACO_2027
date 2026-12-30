@@ -17,9 +17,7 @@ A \texttt{memory} clobber on the \texttt{win.cfg} and \texttt{win.start} wrapper
 
 The raw image is stored in memory row by row.
 The window buffer reads that image as vertical strips, and a vertical strip is a contiguous group of pixels from one column.
-Those strips are grouped into bands of \(P\) rows, where \(P\) is the parallelism of the window buffer: the number of windows it produces per cycle.
 Packing gathers the pixels down one column of a band and places them side by side in 64-bit beats.
-A beat is one 64-bit transfer unit on the input path of the window buffer.
 Software writes the beats in the order the window buffer will stream them: band by band, then column by column, then beat by beat within a column.
 For 8-bit pixels, one 64-bit beat holds up to eight consecutive pixels of that column.
 When a band is taller than one beat, the remaining pixels of the same column occupy the following beats.
@@ -40,7 +38,7 @@ Packing and the output drain lie outside \(C_{\text{dstart}}\).
 
 The window buffer produces up to \(P\) whole windows in one output beat, where an output beat is the set of windows produced together in one cycle.
 Consistent with Section~\ref{sec:cpu_integration}, draining is dynamically configurable between scalar drain mode and vector drain mode.
-In scalar drain mode, the window buffer serializes each output beat through the scalar drain queue (\texttt{drainQ}), and scalar software pops 32-bit words into a processor register with \texttt{win.get} (taking \(C_{\text{drain}}\) cycles for the serialized drain).
+In scalar drain mode, the window buffer serializes each output beat through the scalar drain queue, and scalar software pops 32-bit words into a processor register with \texttt{win.get} (taking \(C_{\text{drain}}\) cycles for the serialized drain).
 In vector drain mode, a tightly coupled custom functional unit drains all \(P\) whole windows of an output beat directly in one cycle, reducing the drain latency by a factor of \(P\) to \(C_{\text{drain}}/P\) cycles.
 One frame's window-buffer work under vector drain is therefore
 \begin{equation}
@@ -190,6 +188,3 @@ From \(P = 4\) to \(P = 8\), \(S_4\) rises from \(3.73\times\) to \(5.90\times\)
 From \(P = 8\) to \(P = 16\), \(S_4\) rises only to \(6.54\times\) and \(6.76\times\), so the speedup flattens as \(P\) grows.
 At \(P = 16\), packing is the binding limit.
 A wider processor data path, together with a data cache that supports that width, would shorten that packing and let \(S_4\) scale again.
-The \(P = 4\) runs passed the five verification checks.
-At \(P = 16\), the counter check was not counted as a pass, because the put counter records joined strips and is half the number of data-cache beats.
-The golden sums and the 32-sequence stress test nevertheless passed at \(P = 16\).

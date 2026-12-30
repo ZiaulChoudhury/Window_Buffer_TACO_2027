@@ -8,6 +8,15 @@ The \emph{window buffer} proposed in this paper removes this cost from the core.
 \subsection{Hybrid Column--Row Traversal}
 \label{subsec:hybrid_traversal}
 
+
+A \emph{row-major traversal} moves from left to right along a row and then moves down to the next row. In each cycle, it delivers a horizontal strip of $P$ adjacent elements. Each window formed from this strip also needs the $K-1$ rows above it. The windows further to the right on the same row need those same $K-1$ rows. The traversal forms those windows before it moves down. While it is crossing the slice, no part of those $K-1$ rows can be discarded. The buffer must therefore keep $K-1$ complete rows.
+
+A \emph{column-major traversal} moves down a column and then moves across to the next column. In each cycle, it delivers a vertical strip of $P$ elements. Each window formed from this strip also needs the $K-1$ columns to its left. The windows further down the same column need those same $K-1$ columns. The traversal forms those windows before it moves to the next column. The buffer must therefore keep $K-1$ complete columns.
+
+In both orders, the buffer reads $P$ elements of each retained row or column together in one cycle, so it stores those $P$ elements side by side as one buffer word of $P \cdot d$ bits. Each retained row or column is therefore held as a sequence of such words. As $P$ grows, each word grows wider, and each retained row or column is held in fewer words.
+
+The \emph{hybrid column--row traversal} changes direction sooner. It delivers a vertical strip of $P$ elements from one column. It then moves right to the next column and delivers the vertical strip of the same $P$ rows. We call one such pass across the width a \emph{sweep}. Each sweep covers a \emph{band} of $P$ rows. The next sweep returns to the first column of the band directly below.
+
 Figure~\ref{fig:steaming_schemes} compares three orders in which the slice can be traversed. The order decides how much data the buffer must keep so that later windows can reuse it.
 
 \begin{figure}[H]
@@ -17,14 +26,6 @@ Figure~\ref{fig:steaming_schemes} compares three orders in which the slice can b
 \label{fig:steaming_schemes}
 \end{figure}
 
-
-A \emph{row-major traversal} moves from left to right along a row and then moves down to the next row. In each cycle, it delivers a horizontal strip of $P$ adjacent elements. Each window formed from this strip also needs the $K-1$ rows above it. The windows further to the right on the same row need those same $K-1$ rows. The traversal forms those windows before it moves down. While it is crossing the slice, no part of those $K-1$ rows can be discarded. The buffer must therefore keep $K-1$ complete rows.
-
-A \emph{column-major traversal} moves down a column and then moves across to the next column. In each cycle, it delivers a vertical strip of $P$ elements. Each window formed from this strip also needs the $K-1$ columns to its left. The windows further down the same column need those same $K-1$ columns. The traversal forms those windows before it moves to the next column. The buffer must therefore keep $K-1$ complete columns.
-
-In both orders, the buffer reads $P$ elements of each retained row or column together in one cycle, so it stores those $P$ elements side by side as one buffer word of $P \cdot d$ bits. Each retained row or column is therefore held as a sequence of such words. As $P$ grows, each word grows wider, and each retained row or column is held in fewer words.
-
-The \emph{hybrid column--row traversal} changes direction sooner. It delivers a vertical strip of $P$ elements from one column. It then moves right to the next column and delivers the vertical strip of the same $P$ rows. We call one such pass across the width a \emph{sweep}. After a sweep, the next sweep returns to the first column and delivers the next strip of $P$ rows of that column. This new strip lies directly below the strip delivered on the previous sweep.
 
 When the traversal returns to a column, the new windows need only the $K-1$ elements directly above the new strip. These $K-1$ elements are the vertical overlap between the previous strip and the new strip. The elements above this overlap belong only to windows that have already been formed. No later window of this column needs them, so they can be discarded. The window buffer therefore stores only the overlap, that is, $K-1$ elements of each column.
 
@@ -89,7 +90,7 @@ Both organizations hold $(K-1) \cdot I_c \cdot d$ bits. The hybrid organization 
 
 As $P$ grows, the overlap kept in on-chip memory stays the same size. The registers that form the windows do grow with $P$: the previous $K-1$ columns of a strip take about $(P+K-1)(K-1)d$ bits. These registers are small next to the $(K-1)\cdot I_c\cdot d$ bits of the stored overlap when $P$ is much smaller than $I_c$. If $K$, $d$, and $I_c$ stay fixed, a larger $P$ does not change the hybrid bank count $N_{\text{hyb}}$. The row-major bank count $N_{\text{row}}$ does grow, once $P\cdot d$ is wider than the widest bank, or once $I_c/P$ is shallower than the depth of the chosen bank.
 
-Table~\ref{tab:soda_sasa_comparison} compares our hybrid buffer with SODA~\cite{chi2018soda} and SASA~\cite{tian2023}, two frameworks that generate FPGA accelerators for stencils. We consider block RAM in which each bank holds 36~Kb and can be organized as $18~\text{bits} \times 2048$, $36~\text{bits} \times 1024$, or $72~\text{bits} \times 512$. The three designs store about the same number of bits; they differ in the number of banks.
+Table~\ref{tab:soda_sasa_comparison} compares our hybrid buffer with SODA~\cite{chi2018soda} and SASA~\cite{tian2023}, two frameworks that generate FPGA accelerators for stencils. We consider block RAM (BRAM) in which each bank holds 36~Kb and can be organized as $18~\text{bits} \times 2048$, $36~\text{bits} \times 1024$, or $72~\text{bits} \times 512$. The three designs store about the same number of bits; they differ in the number of banks.
 
 SODA splits its storage into up to $P(K-1)$ narrow buffers, each one element wide. Following SODA, we place buffers of 1024 bits or less in logic. SASA uses $K-1$ buffers whose shape is essentially the same as that of the row-major buffers above. In the last row, for example, each of SASA's eight buffers is 512 bits wide and 63 entries deep. The widest bank configuration is 72 bits, so each of these buffers takes eight banks and leaves most of each bank unused. Our buffer combines the overlap into one memory that is 64 bits wide and 4096 entries deep, and it uses eight banks in total.
 
