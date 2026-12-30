@@ -42,7 +42,7 @@ To separate the benefit of the window buffer from that of a wide consumer, we ev
     \item \textbf{Memory-fed vector functional unit (\emph{Mem-Fed VecFU}):} To isolate the window buffer's own gain, this baseline uses the exact same experimental vector instructions but fills the \(3 \times 3\) vector register directly from memory with scalar loads and lane-insert instructions, bypassing the window buffer.
 \end{itemize}
 
-\begin{table}[H]\scriptsize
+\begin{table}[htbp]\scriptsize
 \centering
 \caption{Speedup comparison on six \(3 \times 3\) 2D vision kernels at \(128 \times 128\) (\(P = 8\), cold L1 data cache). Values above \(1.00\times\) indicate faster execution. \emph{Mem-Fed VecFU} feeds the experimental vector unit directly from memory without the window buffer. Under speedup versus scalar \texttt{-O3}, \emph{WB + VecFU} is drain-only. On the right, drain-only excludes software packing into 64-bit beats, whereas end-to-end includes packing.}
 \label{tab:exp5_vision_kernels}
@@ -101,7 +101,7 @@ To separate this consumer-side stall from the behavior of the window buffer itse
 Pipeline efficiency is the number of cycles in which the window buffer produces valid windows divided by the total cycles from the first accepted input to the last output.
 Table~\ref{tab:pipeline_efficiency_summary} reports it for one 8-bit input plane across frame size, window size \(K\), and parallelism \(P\).
 
-\begin{table}[H]\small
+\begin{table}[htbp]\small
 \centering
 \caption{Measured pipeline efficiency (\%) of the standalone window buffer.}
 \label{tab:pipeline_efficiency_summary}
@@ -137,7 +137,7 @@ Table~\ref{tab:combined} reports LUT and FF usage for \(K \in \{3, 5, 7, 9\}\) a
 Table~\ref{tab:bram_saving} compares on-chip BRAM usage at the same points, and Table~\ref{tab:freq_scaling} reports post-place-and-route maximum clock frequency across \(P = 1\) through \(512\).
 Consistent with Section~\ref{subsec:storage_organization}, these standalone FPGA synthesis measurements evaluate the window buffer assuming that input already arrives in hybrid traversal order.
 
-\begin{table}[H]\footnotesize
+\begin{table}[htbp]\footnotesize
 \centering
 \caption{Lookup table (LUT) and flip-flop (FF) usage across window sizes \(K \times K\) and parallelism factors \(P\). Reference values are taken from Table~1(b) of Stitt et al.~\cite{stitt2018window}, measured on an Arria 10 GX1150 FPGA with a maximum image size of \(2048 \times 2048\). Our values are post-synthesis results from Vivado 2027.1 on a Virtex UltraScale+ VU9P FPGA for an image width of 2048 and 8-bit elements. Ratios below \(1.00\) indicate lower logic usage in our design.}
 \label{tab:combined}
@@ -183,7 +183,7 @@ The structure of our buffer helps explain why its logic usage is low. The buffer
 
 The reference generator is organized differently. It accepts a row-major input stream and realigns it with a variable-read FIFO and a pipelined barrel shifter~\cite{stitt2018window}. Our buffer receives input in hybrid order and needs no such realignment. To sustain clock frequency, the reference keeps at most one 2-to-1 multiplexer between registers, trading registers for speed. It also rounds its window registers up to a multiple of \(P\) columns, which for \(P \ge K\) is \(2P\) columns, compared with \(P+K-1\) in our buffer. Stitt et al.\ do not report how their resources are divided among these parts, so these differences are likely contributors to the gap rather than a measured breakdown.
 
-\begin{table}[H]\footnotesize
+\begin{table}[htbp]\footnotesize
 \centering
 \caption{Block RAM (BRAM) usage across window sizes \(K \times K\) and parallelism factors \(P\). Our counts are 36~Kb blocks from the same post-synthesis Virtex UltraScale+ VU9P runs as Table~\ref{tab:combined}, for an image width of 2048 and 8-bit elements. Reference counts are Arria 10 M20K blocks of 20~Kb, taken from Table~1(b) of Stitt et al.~\cite{stitt2018window} for a maximum image size of \(2048 \times 2048\). The reduction is the reference count divided by ours.}
 \label{tab:bram_saving}
@@ -202,7 +202,7 @@ The reference generator is organized differently. It accepts a row-major input s
 \end{tabular}
 \end{table}
 
-\begin{table}[H]\small
+\begin{table}[htbp]\small
 \centering
 \setlength{\tabcolsep}{4.5pt}
 \caption{Post-place-and-route maximum clock frequency of our standalone window buffer on a Virtex-7-690t FPGA (\(3 \times 3\) windows, \(2048 \times 2048\) image, 8-bit elements) across parallelism factors \(P\). Comparable frequencies are observed across the other evaluated window and image sizes.}

@@ -43,7 +43,7 @@ The drain mode that delivers these windows is also dynamically configurable: sca
 Table~\ref{tab:win_c2_isa} lists these instructions.
 All four use the R-type \texttt{custom-0} opcode \texttt{0x0B}, and \texttt{funct3} distinguishes them.
 
-\begin{table}[H]
+\begin{table}[htbp]
 \centering
 \footnotesize
 \caption{Custom RISC-V instructions used to configure, feed, and drain the window buffer. Each is an R-type instruction with opcode \texttt{custom-0} (\texttt{0x0B}). Unused \texttt{funct3} encodings (\texttt{001}, \texttt{100}, \texttt{110}, \texttt{111}) are reserved.}
@@ -76,7 +76,7 @@ The window buffer fetches and assembles later windows while the consumer drains 
 The output queue holds at most 16 output beats.
 When the output queue fills, backpressure propagates upstream and throttles the feed, so a consumer that drains more slowly than the window buffer produces stalls production instead of losing windows.
 
-\begin{figure}[H]
+\begin{figure}[htbp]
 \centering
 \includegraphics[width=0.9\linewidth]{figures/piccolo_wb_timeline.eps}
 \caption{Execution timeline of the window-buffer instructions. \texttt{win.start} retires immediately from Stage~2, and the window buffer continues to fetch 64-bit beats autonomously on the shared L1 data-cache port, which is time-multiplexed with processor loads and stores. Scalar ALU instructions proceed concurrently. Streaming overlaps draining; when the 16-entry output queue fills, backpressure throttles the feed. The drain path shows both dynamically configurable modes: scalar drain returns 32-bit words through \texttt{win.get}, and vector drain delivers all \(P\) whole windows of an output beat to a tightly coupled custom functional unit in one cycle.}
