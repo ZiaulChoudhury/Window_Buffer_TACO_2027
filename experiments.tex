@@ -23,9 +23,10 @@ Every hardware run is verified bit-exact against a scalar RISC-V software refere
 \paragraph{Hardware Area Synthesis Platform.}
 To quantify logic area and on-chip memory scaling independently of Piccolo's fixed scalar core, we synthesize the Bluespec SystemVerilog (BSV) window buffer as a standalone design.
 Lookup table (LUT), flip-flop (FF), and block RAM (BRAM) usage is measured after synthesis in Vivado~2027.1 on a Virtex UltraScale+ VU9P FPGA, for an image width of 2048 and 8-bit elements (\(d = 8\)): standalone window-buffer runs (memory module and merge unit only) use a 200~MHz constraint, and whole-core Piccolo runs use a 100~MHz constraint.
-UltraRAM was disabled in these runs, so all on-chip storage is mapped to block RAM; place-and-route was not run on the VU9P. Maximum clock frequency is measured separately in Vivado~2025.1 after place-and-route on a Virtex-7-690t FPGA.
+UltraRAM was disabled in these runs, so all on-chip storage is mapped to block RAM.
+All resource counts are post-synthesis, while maximum clock frequency is measured after place-and-route in Vivado~2025.1 on a Virtex-7-690t FPGA.
 We compare these resources against the row-major reference window buffer~\cite{stitt2018window}, taking the reference LUT, FF, and BRAM values directly from Table~1(b) of that work.
-All FPGA measurements in this paper are restricted to hardware resource and synthesis-frequency characterization.
+All FPGA measurements in this paper are restricted to hardware resources and clock frequency.
 
 \subsection{End-to-End 2D Vision Kernel Evaluation}
 \label{subsec:exp5_vision_kernels}
@@ -230,7 +231,7 @@ To measure the runtime-configurable window buffer together with the whole proces
 
 \begin{table}[ht]\footnotesize
 \centering
-\caption{LUT and FF usage of the whole Piccolo core with the runtime-configurable window buffer at \(P = 16\), using scalar drain. Rest of core is Piccolo without the window buffer. Wrapper and integration includes the change in the rest of the core caused by adding the buffer. Stock Piccolo uses 2 BRAM blocks of 36~Kb, and the core with the buffer uses 6.}
+\caption{Post-synthesis LUT and FF usage of the whole Piccolo core with the runtime-configurable window buffer at \(P = 16\), using scalar drain. Rest of core is Piccolo without the window buffer. Wrapper and integration includes the change in the rest of the core caused by adding the buffer. Stock Piccolo uses 2 BRAM blocks of 36~Kb, and the core with the buffer uses 6.}
 \label{tab:core_area}
 \setlength{\tabcolsep}{8pt}
 \begin{tabular}{@{}lrr@{}}
