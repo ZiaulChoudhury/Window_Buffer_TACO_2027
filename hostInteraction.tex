@@ -154,7 +154,7 @@ The packing time \(C_{\text{prep}}\), window-formation time \(C_{\text{dstart}}\
 The vector drain term \(C_{\text{drain}}/P\) in Equation~\eqref{eq:frame_work} is an estimate obtained by dividing the measured scalar drain time by \(P\).
 Section~\ref{subsec:exp5_vision_kernels} evaluates a vector consumer directly in simulation.
 Table~\ref{tab:host_pingpong} reports \(T_4\), \(C_{\text{sw}}\), and \(S_4\) at \(P = 8\), and at \(P = 4\) and \(P = 16\) under the same cold four-frame schedule.
-The \(T_4\) values at \(16 \times 16\) are rounded from 9{,}066.25, 5{,}650.5, and 5{,}115.75 cycles at \(P = 4\), \(P = 8\), and \(P = 16\), respectively.
+The \(T_4\) values at \(16 \times 16\) are rounded from 9{,}054.25, 5{,}647.5, and 5{,}072.75 cycles at \(P = 4\), \(P = 8\), and \(P = 16\), respectively.
 The software baseline \(C_{\text{sw}}\) varies by 1.4\% at \(16 \times 16\) and 2.2\% at \(128 \times 128\) across \(P\) because the reference walks windows in the same band-column order (band height \(P\)) as the hardware so that output order matches for verification, which slightly changes band transitions and direct-mapped L1 data-cache access patterns.
 
 \begin{table}[ht]
@@ -168,14 +168,14 @@ The software baseline \(C_{\text{sw}}\) varies by 1.4\% at \(16 \times 16\) and 
 \(\boldsymbol{P}\) & \(\boldsymbol{T_4}\) & \(\boldsymbol{C_{\text{sw}}}\) & \(\boldsymbol{S_4}\) & \(\boldsymbol{P}\) & \(\boldsymbol{T_4}\) & \(\boldsymbol{C_{\text{sw}}}\) & \(\boldsymbol{S_4}\) \\
  & \textbf{(cycles)} & \textbf{(cycles)} & & & \textbf{(cycles)} & \textbf{(cycles)} & \\
 \midrule
-4 & 9{,}066 & 8{,}456 & 3.73\(\times\) & 4 & 707{,}936 & 654{,}292 & 3.70\(\times\) \\
-8 & 5{,}651 & 8{,}336 & 5.90\(\times\) & 8 & 420{,}200 & 644{,}241 & 6.13\(\times\) \\
-16 & 5{,}116 & 8{,}360 & 6.54\(\times\) & 16 & 378{,}759 & 640{,}089 & 6.76\(\times\) \\
+4 & 9{,}054 & 8{,}456 & 3.74\(\times\) & 4 & 707{,}923 & 654{,}292 & 3.70\(\times\) \\
+8 & 5{,}648 & 8{,}336 & 5.90\(\times\) & 8 & 420{,}200 & 644{,}241 & 6.13\(\times\) \\
+16 & 5{,}073 & 8{,}360 & 6.59\(\times\) & 16 & 379{,}918 & 640{,}089 & 6.74\(\times\) \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-From \(P = 4\) to \(P = 8\), \(S_4\) rises from \(3.73\times\) to \(5.90\times\) at \(16 \times 16\), and from \(3.70\times\) to \(6.13\times\) at \(128 \times 128\).
-From \(P = 8\) to \(P = 16\), \(S_4\) rises only to \(6.54\times\) and \(6.76\times\), so the speedup flattens as \(P\) grows.
+From \(P = 4\) to \(P = 8\), \(S_4\) rises from \(3.74\times\) to \(5.90\times\) at \(16 \times 16\), and from \(3.70\times\) to \(6.13\times\) at \(128 \times 128\).
+From \(P = 8\) to \(P = 16\), \(S_4\) rises only to \(6.59\times\) and \(6.74\times\), so the speedup flattens as \(P\) grows.
 At \(P = 16\), packing is the binding limit.
 A wider processor data path, together with a data cache that supports that width, would shorten that packing and let \(S_4\) scale again.

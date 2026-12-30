@@ -54,11 +54,11 @@ To separate the benefit of the window buffer from that of a wide consumer, we ev
 \cmidrule(lr){2-3} \cmidrule(lr){4-5}
 \textbf{2D Vision Kernel} & \textbf{Mem-Fed VecFU} & \textbf{WB + VecFU} & \textbf{Drain-Only} & \textbf{End-to-End} \\
 \midrule
-3$\times$3 Median & 1.74$\times$ & \textbf{8.47$\times$} & \textbf{4.87$\times$} & \textbf{3.24$\times$} \\
-Census / LBP      & 0.98$\times$ & \textbf{4.78$\times$} & \textbf{4.87$\times$} & \textbf{3.24$\times$} \\
-Erosion           & 0.97$\times$ & \textbf{4.68$\times$} & \textbf{4.82$\times$} & \textbf{3.19$\times$} \\
-Gaussian          & 0.54$\times$ & \textbf{2.46$\times$} & \textbf{4.58$\times$} & \textbf{3.13$\times$} \\
-Sobel             & 0.60$\times$ & \textbf{1.77$\times$} & \textbf{2.96$\times$} & \textbf{2.39$\times$} \\
+3$\times$3 Median & 1.74$\times$ & \textbf{8.55$\times$} & \textbf{4.91$\times$} & \textbf{3.26$\times$} \\
+Census / LBP      & 0.98$\times$ & \textbf{4.83$\times$} & \textbf{4.91$\times$} & \textbf{3.26$\times$} \\
+Erosion           & 0.97$\times$ & \textbf{4.71$\times$} & \textbf{4.85$\times$} & \textbf{3.21$\times$} \\
+Gaussian          & 0.54$\times$ & \textbf{2.50$\times$} & \textbf{4.65$\times$} & \textbf{3.17$\times$} \\
+Sobel             & 0.60$\times$ & \textbf{1.77$\times$} & \textbf{2.98$\times$} & \textbf{2.40$\times$} \\
 Canny NMS         & 0.83$\times$ & \textbf{1.45$\times$} & \textbf{1.75$\times$} & \textbf{1.59$\times$} \\
 \bottomrule
 \end{tabular}
@@ -77,19 +77,19 @@ Four conclusions emerge:
     Median is the only memory-fed win (\(1.74\times\)) because its software sorting network is costly enough to hide the memory-feed overhead; Gaussian is the weakest (\(0.54\times\)) because scalar Gaussian is already cheap.
 
     \item \textbf{The window buffer drives the main speedup across diverse operator families.}
-    Pairing the window buffer with the experimental vector unit replaces nine scalar loads and lane insertions with one whole-window drain, delivering \(1.75\times\)--\(4.87\times\) drain-only speedup over \emph{Mem-Fed VecFU}.
-    Four distinct operator families---rank filtering (Median), binary descriptors (Census/LBP), morphological reduction (Erosion), and linear filtering (Gaussian)---all reach the same 8--9~cycles/window floor (\(4.58\times\)--\(4.87\times\)), confirming kernel-agnostic generality.
-    Dual-pass filtering with scalar post-processing (Sobel, 19~cycles/window) achieves \(2.96\times\), and branch-heavy directional post-processing (Canny NMS, 44~cycles/window) sets the control-bound lower bound at \(1.75\times\).
-    Against scalar \texttt{-O3}, \emph{WB + VecFU} combines both factors: it peaks at \(8.47\times\) on Median, reaches \(4.68\times\)--\(4.78\times\) on Erosion and Census, and delivers \(2.46\times\) on Gaussian despite the \(4.58\times\) gain over \emph{Mem-Fed VecFU} because scalar Gaussian is already fast.
+    Pairing the window buffer with the experimental vector unit replaces nine scalar loads and lane insertions with one whole-window drain, delivering \(1.75\times\)--\(4.91\times\) drain-only speedup over \emph{Mem-Fed VecFU}.
+    Four distinct operator families---rank filtering (Median), binary descriptors (Census/LBP), morphological reduction (Erosion), and linear filtering (Gaussian)---all reach the same 9--10~cycles/window floor (\(4.65\times\)--\(4.91\times\)), confirming kernel-agnostic generality.
+    Dual-pass filtering with scalar post-processing (Sobel, 19~cycles/window) achieves \(2.98\times\), and branch-heavy directional post-processing (Canny NMS, 44~cycles/window) sets the control-bound lower bound at \(1.75\times\).
+    Against scalar \texttt{-O3}, \emph{WB + VecFU} combines both factors: it peaks at \(8.55\times\) on Median, reaches \(4.71\times\)--\(4.83\times\) on Erosion and Census, and delivers \(2.50\times\) on Gaussian despite the \(4.65\times\) gain over \emph{Mem-Fed VecFU} because scalar Gaussian is already fast.
 
     \item \textbf{A nearly fixed packing cost narrows end-to-end speedup most on the fastest kernels.}
     Including software packing into 64-bit beats adds roughly 72k~cycles on every kernel at \(128 \times 128\).
-    Because this cost is nearly fixed, it takes about one third of end-to-end time on the four fastest kernels, reducing their speedup over \emph{Mem-Fed VecFU} from \(4.58\times\)--\(4.87\times\) to \(3.13\times\)--\(3.24\times\).
-    Sobel shifts from \(2.96\times\) to \(2.39\times\), and Canny shifts only from \(1.75\times\) to \(1.59\times\).
-    End-to-end, \emph{WB + VecFU} stays \(1.59\times\)--\(3.24\times\) faster than \emph{Mem-Fed VecFU} across all six kernels, and multi-frame ping-pong overlap (Section~\ref{subsec:host_pingpong}) or multi-pass reuse amortizes this packing cost.
+    Because this cost is nearly fixed, it takes about one third of end-to-end time on the four fastest kernels, reducing their speedup over \emph{Mem-Fed VecFU} from \(4.65\times\)--\(4.91\times\) to \(3.17\times\)--\(3.26\times\).
+    Sobel shifts from \(2.98\times\) to \(2.40\times\), and Canny shifts only from \(1.75\times\) to \(1.59\times\).
+    End-to-end, \emph{WB + VecFU} stays \(1.59\times\)--\(3.26\times\) faster than \emph{Mem-Fed VecFU} across all six kernels, and multi-frame ping-pong overlap (Section~\ref{subsec:host_pingpong}) or multi-pass reuse amortizes this packing cost.
 
     \item \textbf{Consumer execution width sets the remaining flat line.}
-    Hardware counters read via \texttt{win.stat} show that the window buffer completes frame ingestion in 6{,}016 active cycles at \(128 \times 128\) while spending 127k--651k~cycles backpressured waiting for the single-issue Piccolo core to drain windows one at a time.
+    Hardware counters read via \texttt{win.stat} show that the window buffer completes frame ingestion in 4{,}084--4{,}106 active cycles at \(128 \times 128\) while spending 127k--651k~cycles backpressured waiting for the single-issue Piccolo core to drain windows one at a time.
 A separate \(128 \times 128\) run of one frame from a cold L1 data cache (\(K = 3\), \(P = 8\)) shows the same limit: window formation alone finishes in 19{,}547 cycles, while adding scalar draining raises execution to 400{,}651 cycles, so scalar drain accounts for 95\% of the runtime.
     The window buffer is no longer the bottleneck; adopting a larger standard processor with wider issue width, higher data bandwidth, and a larger data cache would eliminate this consumer-side flat line and expose more of the window buffer's throughput.
 \end{enumerate}
