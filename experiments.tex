@@ -233,17 +233,15 @@ To measure integration cost, we synthesized the complete Piccolo core with the r
 \centering
 \caption{Post-synthesis LUT and FF usage of the whole Piccolo core with the runtime-configurable window buffer (\(P = 16\), scalar drain). Rest of core is Piccolo without the window buffer. Wrapper and integration includes changes in the rest of the core.}
 \label{tab:core_area}
-\setlength{\tabcolsep}{8pt}
-\begin{tabular}{@{}lrr@{}}
+\setlength{\tabcolsep}{7pt}
+\begin{tabular}{@{}lrrrrr@{}}
 \toprule
-\textbf{Part} & \textbf{LUT} & \textbf{FF} \\
+ & \multicolumn{2}{c}{\textbf{Window generation}} & & & \\
+\cmidrule(lr){2-3}
+ & \textbf{Line buffer} & \textbf{Merge unit} & \textbf{Wrapper and integration} & \textbf{Rest of core} & \textbf{Total} \\
 \midrule
-Line buffer & 352 & 142 \\
-Merge unit & 23 & 1{,}740 \\
-Wrapper and integration & 6{,}152 & 12{,}827 \\
-Rest of core & 11{,}982 & 6{,}202 \\
-\midrule
-Total & 18{,}509 & 20{,}911 \\
+LUT & 352 & 23 & 6{,}152 & 11{,}982 & 18{,}509 \\
+FF & 142 & 1{,}740 & 12{,}827 & 6{,}202 & 20{,}911 \\
 \bottomrule
 \end{tabular}
 \end{table}
