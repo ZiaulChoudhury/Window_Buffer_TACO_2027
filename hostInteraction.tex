@@ -162,6 +162,7 @@ The packing time \(C_{\text{prep}}\), window-formation time \(C_{\text{dstart}}\
 The vector drain term \(C_{\text{drain}}/P\) in Equation~\eqref{eq:frame_work} is an estimate obtained by dividing the measured scalar drain time by \(P\).
 Section~\ref{subsec:exp5_vision_kernels} evaluates a vector consumer directly in simulation.
 Table~\ref{tab:host_pingpong} reports \(T_4\), \(C_{\text{sw}}\), and \(S_4\) at \(P = 8\), and at \(P = 4\) and \(P = 16\) under the same cold four-frame schedule.
+The software baseline \(C_{\text{sw}}\) varies by 1.4\% at \(16 \times 16\) and 2.2\% at \(128 \times 128\) across \(P\) because the reference walks windows in the same band-column order (band height \(P\)) as the hardware so that output order matches for verification, which slightly changes band transitions and direct-mapped L1 data-cache access patterns.
 
 \begin{table}[ht]
 \centering

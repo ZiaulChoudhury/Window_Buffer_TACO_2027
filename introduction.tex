@@ -15,7 +15,7 @@ A low on-chip memory cost is therefore important, yet existing ways of forming t
 Spatial line buffers keep recent input rows on chip so that later windows can reuse them, and they do retain the two-dimensional overlap~\cite{stitt2018window,ujjainkar2023,tian2023}.
 However, their on-chip memory banks grow with parallelism, the number of windows formed at the same time, and those buffers remain locked to standalone accelerators~\cite{kang2023sensors,mayer2024,flowpix2023}.
 On a general-purpose central processing unit (CPU), address streamers reduce the work of generating load addresses, but they do not keep two-dimensional overlap across rows~\cite{schuiki2021ssr,scheffler2024saris,khadem2025dx100}.
-Single-instruction, multiple-data (SIMD) and vector software schedules can stage rows for reuse, yet they spend vector registers on those stored rows~\cite{taranco2024slidex,cavalcante2022spatz,zhao2024saturn}.
+Single-instruction, multiple-data (SIMD) and vector software schedules can stage rows for reuse, yet they spend vector registers on those stored rows~\cite{cavalcante2022spatz,zhao2024saturn}.
 Tightly coupled systolic and multiply--accumulate coprocessors take a different path: they tie data reuse to a fixed arithmetic datapath, so two-dimensional kernels that are not multiply--accumulate kernels are left behind~\cite{genc2021gemmini,kamaleldin2026proconv,kumari2026posit}.
 
 Taken together, these limitations leave a clear gap.

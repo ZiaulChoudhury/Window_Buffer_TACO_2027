@@ -22,8 +22,8 @@ Every hardware run is verified bit-exact against a scalar RISC-V software refere
 
 \paragraph{Hardware Area Synthesis Platform.}
 To quantify logic area and on-chip memory scaling independently of Piccolo's fixed scalar core, we synthesize the Bluespec SystemVerilog (BSV) window buffer as a standalone design.
-Lookup table (LUT), flip-flop (FF), and block RAM (BRAM) usage is measured after synthesis in Vivado~2027.1 on a Virtex UltraScale+ VU9P FPGA, with a 200~MHz timing constraint, an image width of 2048, and 8-bit elements. Only the memory module and the merge unit are counted.
-UltraRAM was disabled in these runs, so all on-chip storage is mapped to block RAM. Maximum clock frequency is measured in Vivado~2025.1 after place-and-route on a Virtex-7-690t FPGA.
+Lookup table (LUT), flip-flop (FF), and block RAM (BRAM) usage is measured after synthesis in Vivado~2027.1 on a Virtex UltraScale+ VU9P FPGA, for an image width of 2048 and 8-bit elements (\(d = 8\)): standalone window-buffer runs (memory module and merge unit only) use a 200~MHz constraint, and whole-core Piccolo runs use a 100~MHz constraint.
+UltraRAM was disabled in these runs, so all on-chip storage is mapped to block RAM; place-and-route was not run on the VU9P. Maximum clock frequency is measured separately in Vivado~2025.1 after place-and-route on a Virtex-7-690t FPGA.
 We compare these resources against the row-major reference window buffer~\cite{stitt2018window}, taking the reference LUT, FF, and BRAM values directly from Table~1(b) of that work.
 All FPGA measurements in this paper are restricted to hardware resource and synthesis-frequency characterization.
 
@@ -123,7 +123,8 @@ Wider frames spread this cost over more windows, and efficiency reaches 99.53\% 
 Second, window size matters less as frames grow.
 Each sweep needs \(K-1\) cycles to fill its columns, so moving from \(K = 3\) to \(K = 5\) costs 6.90 percentage points at \(16 \times 16\) but only 0.39 at \(512 \times 512\).
 Third, efficiency stays high as \(P\) changes.
-A larger \(P\) finishes the frame in fewer cycles, so the fixed pipeline delay takes a larger share and efficiency dips slightly from \(P = 8\) to \(P = 16\).
+Across all runs in Table~\ref{tab:pipeline_efficiency_summary}, total cycles exceed the number of accepted input strips by a fixed 26-cycle pipeline overhead.
+A larger \(P\) finishes the frame in fewer cycles, so this 26-cycle overhead takes a larger share and efficiency dips slightly from \(P = 8\) to \(P = 16\).
 When \(P < K\), as at \(P = 4\) and \(K = 5\), the buffer spends one initial sweep only storing data, which lowers efficiency to 93.26\%.
 
 \subsection{Hardware Area, Frequency, and On-Chip Memory Scaling}
@@ -192,7 +193,7 @@ Consistent with Section~\ref{subsec:storage_organization}, these standalone FPGA
 \begin{table}[t]\small
 \centering
 \setlength{\tabcolsep}{4.5pt}
-\caption{Post-place-and-route maximum clock frequency of our window buffer on a Virtex-7-690t FPGA (\(3 \times 3\) windows, \(2048 \times 2048\) image) across parallelism factors \(P\). Comparable frequencies are observed across the other evaluated window and image sizes.}
+\caption{Post-place-and-route maximum clock frequency of our standalone window buffer on a Virtex-7-690t FPGA (\(3 \times 3\) windows, \(2048 \times 2048\) image, 8-bit elements) across parallelism factors \(P\). Unlike Tables~\ref{tab:combined}, \ref{tab:bram_saving}, and~\ref{tab:core_area}, which report post-synthesis results on a Virtex UltraScale+ VU9P FPGA, this sweep was measured after place-and-route on the Virtex-7-690t. Comparable frequencies are observed across the other evaluated window and image sizes.}
 \label{tab:freq_scaling}
 \begin{tabular}{lcccccccccc}
 \toprule
@@ -213,15 +214,15 @@ The structure of our buffer helps explain why its logic usage is low. The buffer
 
 The reference generator is organized differently. It accepts a row-major input stream and realigns it with a variable-read FIFO and a pipelined barrel shifter~\cite{stitt2018window}. Our buffer receives input in hybrid order and needs no such realignment. To sustain clock frequency, the reference keeps at most one 2-to-1 multiplexer between registers, trading registers for speed. It also rounds its window registers up to a multiple of \(P\) columns, which for \(P \ge K\) is \(2P\) columns, compared with \(P+K-1\) in our buffer. Stitt et al.\ do not report how their resources are divided among these parts, so these differences are likely contributors to the gap rather than a measured breakdown.
 
-In Table~\ref{tab:bram_saving}, our BRAM count depends only on \(K\). It is 1, 2, 3, and 4 blocks for \(3 \times 3\), \(5 \times 5\), \(7 \times 7\), and \(9 \times 9\) windows, and it stays the same from \(P = 4\) to \(P = 256\). These measured counts match Equation~(\ref{eq:nhyb}) exactly at all 16 points. The overlap memory is \((K-1) \cdot 8\) bits wide and 2048 words deep, and a 36~Kb block of that depth holds 18 bits, so the equation gives \(\lceil (K-1) \cdot 8 / 18 \rceil\) blocks.
+In Table~\ref{tab:bram_saving}, our BRAM count depends only on \(K\). It is 1, 2, 3, and 4 blocks for \(3 \times 3\), \(5 \times 5\), \(7 \times 7\), and \(9 \times 9\) windows, and it stays the same from \(P = 4\) to \(P = 256\). These measured counts match Equation~(\ref{eq:nhyb}) exactly at all 16 points. The overlap memory is \((K-1) \cdot 8\) bits wide and 2048 words deep, and a 36~Kb block of that depth holds 18 bits, so the equation gives \(\lceil (K-1) \cdot 8 / 18 \rceil\) blocks. All evaluated configurations use 8-bit elements (\(d = 8\)); wider elements such as \(d = 32\) increase the word width proportionally while keeping the bank count independent of \(P\).
 
 The reference count grows with \(P\). From \(P = 4\) to \(P = 256\), it rises from 5 to 260 blocks for \(3 \times 3\) windows and from 11 to 572 blocks for \(9 \times 9\) windows. In the row-major model of Section~\ref{subsec:storage_organization}, each row buffer is \(P \cdot d\) bits wide and \(I_c / P\) words deep, so a larger \(P\) makes each buffer wider and shallower, and more blocks are needed. The block-count reduction therefore grows with \(P\): it is \(2.75\times\) to \(5.00\times\) at \(P = 4\) and \(143\times\) to \(260\times\) at \(P = 256\). At each \(P\), the reduction is largest for the smallest window.
 
 The two counts use blocks of different sizes. Our blocks hold 36~Kb, while the Arria 10 M20K blocks of the reference hold 20~Kb, so a ratio of block counts favors our design. If each block is weighted by its capacity, the reduction is \(1.53\times\) to \(2.78\times\) at \(P = 4\) and \(79.44\times\) to \(144.44\times\) at \(P = 256\). If the reference held its shallow buffers in logic instead, the BRAM gap would shrink and its logic use would rise.
 
-    Table~\ref{tab:freq_scaling} shows that the window buffer runs at 286~MHz for \(P = 1\), holds a flat 250~MHz from \(P = 2\) through \(P = 64\), and still closes timing at 200~MHz up to \(P = 512\).
-    Scaling to high parallelism therefore does not collapse clock frequency despite the wider merge tree.
-    At \(P = 512\) and 200~MHz with 8-bit pixels, supplying one \(P\)-element strip per cycle requires 102.4~GB/s for the input alone. This bandwidth is within the range offered by high-bandwidth memory (HBM) FPGAs.
+    Table~\ref{tab:freq_scaling} reports post-place-and-route frequency on a Virtex-7-690t FPGA, a different device and implementation stage from the post-synthesis VU9P results in Tables~\ref{tab:combined}, \ref{tab:bram_saving}, and~\ref{tab:core_area}. On the Virtex-7-690t, the window buffer runs at 286~MHz for \(P = 1\), holds a flat 250~MHz from \(P = 2\) through \(P = 64\), and still closes timing at 200~MHz up to \(P = 512\).
+    Scaling to high parallelism therefore does not collapse clock frequency despite the wider merge unit.
+    At \(P = 512\) and 200~MHz on the Virtex-7-690t with 8-bit pixels, supplying one \(P\)-element strip per cycle requires 102.4~GB/s for the input alone; this rate is within the range offered by high-bandwidth memory (HBM) FPGAs, though closing timing at 200~MHz on the VU9P remains to be confirmed after place-and-route.
 
 To measure the runtime-configurable window buffer together with the whole processor, we also synthesized the complete Piccolo core at \(P = 16\) in scalar drain mode. We used the same Virtex UltraScale+ VU9P FPGA and Vivado 2027.1 as for Table~\ref{tab:combined}, with a 100~MHz timing constraint. Table~\ref{tab:core_area} reports the post-synthesis results. At runtime, this core can switch \(K\) among 3, 5, 7, and 9 and adjust \(I_c\) for slices up to 2048 elements wide. The line buffer is the memory module of Section~\ref{subsec:memory_module}, and the wrapper is the logic that connects the window buffer to the core.
 
@@ -244,4 +245,4 @@ Total & 18{,}509 & 20{,}911 \\
 \end{tabular}
 \end{table}
 
-The window buffer itself is small: the line buffer and the merge unit together use 375 LUTs and 1{,}882 FFs. Most of the area added over stock Piccolo (the core without the window buffer) is the wrapper and integration logic, which buffers output windows for scalar drain.
+The window buffer itself is small: the line buffer and the merge unit together use 375 LUTs and 1{,}882 FFs, with the merge unit's 1{,}740 FFs matching the 1{,}728-bit shared \(24 \times 9 \times 8\) grid of Section~\ref{subsec:merge_unit} plus a small amount of control state. Most of the area added over stock Piccolo (the core without the window buffer) is the wrapper and integration logic: for scalar drain, the wrapper holds a 10{,}368-bit copy of the 16 output windows while feeding them into the drain queue, which accounts for most of its FFs and LUTs. Reading windows directly from the shared grid would eliminate that copy.
