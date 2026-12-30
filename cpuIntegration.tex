@@ -46,7 +46,7 @@ All four use the R-type \texttt{custom-0} opcode \texttt{0x0B}, and \texttt{func
 \begin{table}[htbp]
 \centering
 \footnotesize
-\caption{Custom RISC-V instructions used to configure, feed, and drain the window buffer. Each is an R-type instruction with opcode \texttt{custom-0} (\texttt{0x0B}). Unused \texttt{funct3} encodings (\texttt{001}, \texttt{100}, \texttt{110}, \texttt{111}) are reserved.}
+\caption{Custom RISC-V instructions for the window buffer. All four are R-type instructions with opcode \texttt{custom-0} (\texttt{0x0B}); other \texttt{funct3} encodings are reserved.}
 \label{tab:win_c2_isa}
 \begin{tabular}{@{}lllp{7.2cm}@{}}
 \toprule
@@ -79,7 +79,7 @@ When these buffers are full, backpressure propagates upstream and throttles the 
 \begin{figure}[htbp]
 \centering
 \includegraphics[width=0.9\linewidth]{figures/piccolo_wb_timeline.eps}
-\caption{Execution timeline of the window-buffer instructions. \texttt{win.start} retires immediately from Stage~2, and the window buffer continues to fetch 64-bit beats autonomously on the shared L1 data-cache port, which is time-multiplexed with processor loads and stores. Scalar ALU instructions proceed concurrently. Streaming overlaps draining; when the output buffers fill, backpressure throttles the feed. The drain path shows both modes: scalar drain returns 32-bit words through \texttt{win.get}, and vector drain delivers all \(P\) whole windows of an output beat to a tightly coupled custom functional unit in one cycle.}
+\caption{Execution timeline of the window-buffer instructions, showing both drain modes.}
 \label{fig:wb_timeline}
 \end{figure}
 
@@ -98,7 +98,7 @@ From this position it reads input directly from the data cache, and the processo
 \begin{figure}[t]
 \centering
 \includegraphics[width=0.7\linewidth]{figures/piccolo_datapath_wb.eps}
-\caption{Piccolo \texttt{RV32ACIMU} datapath with the window buffer in Stage~2, next to the L1 data cache. The input feed path, shown in orange, streams 64-bit beats from the data cache through a four-entry beat buffer into the window buffer. The output drain paths are shown in teal. Scalar drain returns 32-bit words of a raw window to \texttt{rd} through \texttt{win.get}, and vector drain delivers all \(P\) whole windows of an output beat to a tightly coupled custom functional unit in one cycle.}
+\caption{Piccolo \texttt{RV32ACIMU} datapath with the window buffer in Stage~2, next to the L1 data cache. Orange marks the input feed path and teal marks the output drain paths.}
 \label{fig:piccolo_datapath_wb}
 \end{figure}
 

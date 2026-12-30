@@ -23,7 +23,7 @@ After $K-1$ rows are stored, the memory module enters the \textbf{steady-state p
 \begin{figure}[H]
 \centering
  \includegraphics[scale=0.5]{figures/new_mem_design.eps}
-\caption{Schematic of the memory module, showing the initial-fill paths (blue), used until $K-1$ rows are stored, and the steady-state path (green). Aggregate vectors are sent to the merge unit after shift and concatenate operations.}
+\caption{Schematic of the memory module, showing the initial-fill paths (blue, until $K-1$ rows are stored) and the steady-state path (green).}
  \label{fig:detailed_design}
 \end{figure}
 
@@ -52,6 +52,6 @@ The window buffer withholds output until $K-1$ rows are buffered and during the 
 \begin{figure}[H]
 \centering
 \includegraphics[width=0.7\textwidth]{figures/merge_unit_grid.eps}
-\caption{Organization of the merge unit. Each aligned column from the memory module shifts the shared grid of $P + K_{\text{max}} - 1$ rows by $K_{\text{max}}$ columns by one column. Window~$i$ is read from the $K_{\text{max}} \times K_{\text{max}}$ block that starts at grid row~$i$, and a smaller $K$ uses the top-left $K \times K$ sub-block of each block. No windows are sent until the grid fills at the start of each sweep.}
+\caption{Organization of the merge unit. Window~$i$ is read from the block starting at grid row~$i$.}
 \label{fig:merge_unit}
 \end{figure}

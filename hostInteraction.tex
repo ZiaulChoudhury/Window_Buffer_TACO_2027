@@ -137,10 +137,7 @@ T_4 = C_{\text{prep},1} + \max(F_1, C_{\text{prep},2}) + \max(F_2, C_{\text{prep
   \node[anchor=west] at (13.20,-0.55) {time};
 \end{tikzpicture}%
 }
-\caption{Overlapped execution of four frames on the ping-pong buffers \(B_0\) and \(B_1\).
-Each interval \(F_n\) is the window-buffer processing \(C_{\text{dstart},n}\) followed by the vector drain \(C_{\text{drain},n}/P\).
-The processor packs the next frame while the current frame's window-buffer work, including its drain, proceeds.
-The drain shown in the figure is the one-cycle-per-beat vector drain \(C_{\text{drain}}/P\).}
+\caption{Overlapped execution of four frames on the ping-pong buffers \(B_0\) and \(B_1\), using vector drain.}
 \label{fig:host_timeline}
 \end{figure}
 
@@ -157,15 +154,12 @@ The packing time \(C_{\text{prep}}\), window-formation time \(C_{\text{dstart}}\
 The vector drain term \(C_{\text{drain}}/P\) in Equation~\eqref{eq:frame_work} is an estimate obtained by dividing the measured scalar drain time by \(P\).
 Section~\ref{subsec:exp5_vision_kernels} evaluates a vector consumer directly in simulation.
 Table~\ref{tab:host_pingpong} reports \(T_4\), \(C_{\text{sw}}\), and \(S_4\) at \(P = 8\), and at \(P = 4\) and \(P = 16\) under the same cold four-frame schedule.
+The \(T_4\) values at \(16 \times 16\) are rounded from 9{,}066.25, 5{,}650.5, and 5{,}115.75 cycles at \(P = 4\), \(P = 8\), and \(P = 16\), respectively.
 The software baseline \(C_{\text{sw}}\) varies by 1.4\% at \(16 \times 16\) and 2.2\% at \(128 \times 128\) across \(P\) because the reference walks windows in the same band-column order (band height \(P\)) as the hardware so that output order matches for verification, which slightly changes band transitions and direct-mapped L1 data-cache access patterns.
 
 \begin{table}[ht]
 \centering
-\caption{Four-frame ping-pong results for a cold data cache, with \(N = 4\) and \(K = 3\), at \(P = 4\), \(P = 8\), and \(P = 16\).
-\(T_4\) uses the one-cycle-per-beat vector drain \(C_{\text{drain}}/P\).
-\(C_{\text{sw}}\) is the software baseline for one frame, and \(S_4 = 4 \times C_{\text{sw}} / T_4\).
-The \(T_4\) values at \(16 \times 16\) are rounded to the nearest cycle: 9{,}066.25 to 9{,}066, 5{,}650.5 to 5{,}651, and 5{,}115.75 to 5{,}116.
-Each \(S_4\) is computed from the unrounded \(T_4\).}
+\caption{Four-frame ping-pong results for a cold data cache (\(K = 3\)). \(T_4\) uses vector drain estimated as \(C_{\text{drain}}/P\). \(C_{\text{sw}}\) is the software baseline for one frame, and \(S_4 = 4 \times C_{\text{sw}} / T_4\). At \(16 \times 16\), \(T_4\) is rounded to the nearest cycle, and \(S_4\) uses the unrounded \(T_4\).}
 \label{tab:host_pingpong}
 \begin{tabular}{cccc@{\hspace{1.1em}}|@{\hspace{1.1em}}cccc}
 \toprule
