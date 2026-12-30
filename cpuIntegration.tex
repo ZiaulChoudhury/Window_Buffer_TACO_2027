@@ -5,14 +5,14 @@ We integrate the window buffer into Piccolo, an open-source, three-stage, in-ord
 
 The input and output of the window buffer use different widths because they travel on different paths of Piccolo.
 The input arrives in 64-bit transfers, called \emph{beats}, from the L1 data cache, matching its 64-bit read port and the bus to main memory.
-The output path depends on the drain mode, which software can change at runtime. In \emph{scalar drain mode}, the processor reads a window as 32-bit words. In \emph{vector drain mode}, a separate functional unit receives all \(P\) windows of one cycle at once.
+The output path depends on the drain mode, which is a build-time parameter. In \emph{scalar drain mode}, the processor reads a window as 32-bit words. In \emph{vector drain mode}, a separate functional unit receives all \(P\) windows of one cycle at once.
 
 \subsection{Piccolo Core and Custom Instruction-Set Support}
 \label{subsec:piccolo_core}
 
 Piccolo is written in Bluespec SystemVerilog. The integration uses its \texttt{RV32ACIMU} configuration: the base integer instruction set, together with the multiply/divide, atomic, and compressed extensions, and with machine and user privilege modes.
 The core has a 32-entry, 32-bit general-purpose register file.
-Its near-core memory subsystem contains a 4~KiB direct-mapped L1 instruction cache and a 4~KiB direct-mapped L1 data cache, both with 32-byte lines.
+Its near-core memory subsystem contains a 4~KB direct-mapped L1 instruction cache and a 4~KB direct-mapped L1 data cache, both with 32-byte lines.
 The data cache has a 64-bit read port (delivering one 64-bit word per cycle rather than an entire 32-byte line) and accepts one outstanding request.
 A 64-bit AXI4 fabric connects the caches to main memory.
 
@@ -38,7 +38,7 @@ We use Piccolo's registers to bring the window buffer into its datapath.
 The window buffer is general-purpose because its window formation is dynamically configurable.
 The configuration sets the window dimension \(K\) and the slice width \(I_c\) for each frame; the parallelism \(P\) is fixed by the hardware instance.
 The window buffer forms raw windows for that configuration and does not compute on them.
-The drain mode that delivers these windows is also dynamically configurable: scalar code on Piccolo reads them in scalar drain mode, and a tightly coupled custom functional unit receives them in vector drain mode.
+The drain mode that delivers these windows is fixed at build time. Scalar code on Piccolo reads them in scalar drain mode, and a tightly coupled custom functional unit receives them in vector drain mode.
 
 Table~\ref{tab:win_c2_isa} lists these instructions.
 All four use the R-type \texttt{custom-0} opcode \texttt{0x0B}, and \texttt{funct3} distinguishes them.
@@ -73,13 +73,13 @@ The L1 data-cache port is time-multiplexed between processor loads and stores an
 
 Input streaming and output draining are likewise decoupled and overlap in time.
 The window buffer fetches and assembles later windows while the consumer drains earlier ones, rather than serializing the entire feed ahead of draining.
-The output queue holds at most 16 output beats.
-When the output queue fills, backpressure propagates upstream and throttles the feed, so a consumer that drains more slowly than the window buffer produces stalls production instead of losing windows.
+The merge unit holds one completed output beat in its grid, and the drain path copies that beat out. In scalar drain mode, a drain queue then holds up to 16 windows.
+When these buffers are full, backpressure propagates upstream and throttles the feed. A slower consumer therefore stalls production instead of losing windows.
 
 \begin{figure}[htbp]
 \centering
 \includegraphics[width=0.9\linewidth]{figures/piccolo_wb_timeline.eps}
-\caption{Execution timeline of the window-buffer instructions. \texttt{win.start} retires immediately from Stage~2, and the window buffer continues to fetch 64-bit beats autonomously on the shared L1 data-cache port, which is time-multiplexed with processor loads and stores. Scalar ALU instructions proceed concurrently. Streaming overlaps draining; when the 16-entry output queue fills, backpressure throttles the feed. The drain path shows both dynamically configurable modes: scalar drain returns 32-bit words through \texttt{win.get}, and vector drain delivers all \(P\) whole windows of an output beat to a tightly coupled custom functional unit in one cycle.}
+\caption{Execution timeline of the window-buffer instructions. \texttt{win.start} retires immediately from Stage~2, and the window buffer continues to fetch 64-bit beats autonomously on the shared L1 data-cache port, which is time-multiplexed with processor loads and stores. Scalar ALU instructions proceed concurrently. Streaming overlaps draining; when the output buffers fill, backpressure throttles the feed. The drain path shows both modes: scalar drain returns 32-bit words through \texttt{win.get}, and vector drain delivers all \(P\) whole windows of an output beat to a tightly coupled custom functional unit in one cycle.}
 \label{fig:wb_timeline}
 \end{figure}
 
@@ -98,7 +98,7 @@ From this position it reads input directly from the data cache, and the processo
 \begin{figure}[t]
 \centering
 \includegraphics[width=0.7\linewidth]{figures/piccolo_datapath_wb.eps}
-\caption{Piccolo \texttt{RV32ACIMU} datapath with the window buffer in Stage~2, next to the L1 data cache. The input feed path, shown in orange, streams 64-bit beats from the data cache through a four-entry beat buffer into the window buffer. The output drain paths, shown in teal, are dynamically configurable: scalar drain returns 32-bit words of a raw window to \texttt{rd} through \texttt{win.get}, and vector drain delivers all \(P\) whole windows of an output beat to a tightly coupled custom functional unit in one cycle.}
+\caption{Piccolo \texttt{RV32ACIMU} datapath with the window buffer in Stage~2, next to the L1 data cache. The input feed path, shown in orange, streams 64-bit beats from the data cache through a four-entry beat buffer into the window buffer. The output drain paths are shown in teal. Scalar drain returns 32-bit words of a raw window to \texttt{rd} through \texttt{win.get}, and vector drain delivers all \(P\) whole windows of an output beat to a tightly coupled custom functional unit in one cycle.}
 \label{fig:piccolo_datapath_wb}
 \end{figure}
 
@@ -117,7 +117,7 @@ The beats then pass through the memory module and the merge unit, which produce 
 \paragraph{Output drain path.}
 The merge unit produces up to \(P\) windows in one output beat.
 The window buffer produces raw windows only; it does not reduce a window to a result.
-It supports two dynamically configurable drain modes.
+It supports two drain modes, one of which is chosen at build time.
 
 The wrapper is the logic that connects the window buffer to the core. In scalar drain mode, the wrapper stores each output beat and pushes its windows one by one into a small scalar drain queue. A single packer at the queue output then formats the active \(K \times K\) window into 32-bit words.
 Scalar software on Piccolo reads these words into \texttt{rd} with \texttt{win.get}, which returns each word through Stage~2 and Stage~3; the scalar drain queue decouples window production from software consumption, stalling \texttt{win.get} only when empty and applying backpressure upstream when full.

@@ -5,7 +5,7 @@ This section evaluates the window buffer along two dimensions: processor-integra
 The Piccolo study measures end-to-end execution and software coordination at \(P \le 16\).
 The field-programmable gate array (FPGA) study reports logic use, on-chip memory, and clock frequency across \(P\).
 We first describe the evaluation setup.
-We then evaluate six complete two-dimensional vision kernels on Piccolo under dynamically configurable scalar and vector drain modes, complementing the four-frame ping-pong scheduling study in Section~\ref{subsec:host_experiment}.
+We then evaluate six complete two-dimensional vision kernels on Piccolo under scalar and vector drain modes, complementing the four-frame ping-pong scheduling study in Section~\ref{subsec:host_experiment}.
 Next, we characterize the window buffer's unconstrained pipeline efficiency under full-rate streaming to separate intrinsic pipeline behavior from scalar-core backpressure.
 Finally, we report FPGA logic area, on-chip memory, and clock-frequency scaling against a row-major reference window buffer~\cite{stitt2018window}.
 
@@ -17,7 +17,7 @@ All processor-integrated experiments run in cycle-accurate Verilator~\cite{snyde
 Bare-metal RISC-V test programs are compiled with \texttt{-O2} for the four-frame ping-pong and single-frame measurements and with \texttt{-O3} for the two-dimensional vision kernel baselines.
 Execution times are measured using the RISC-V hardware cycle counter (\texttt{rdcycle}) around each timed region, with no console I/O inside the timed window.
 Internal window-buffer active and idle cycles are read through \texttt{win.stat}.
-All timed runs start from a cold 4~KiB L1 data cache, scrubbed with a 64~KiB volatile pass immediately before measurement.
+All timed runs start from a cold 4~KB L1 data cache, scrubbed with a 64~KB volatile pass immediately before measurement.
 Every hardware run is verified bit-exact against a scalar RISC-V software reference.
 
 \paragraph{Hardware Area Synthesis Platform.}
@@ -36,8 +36,8 @@ All runs are verified bit-exact against an \texttt{-O3} scalar RISC-V baseline.
 
 To separate the benefit of the window buffer from that of a wide consumer, we evaluate three configurations on top of Figure~\ref{fig:piccolo_datapath_wb}:
 \begin{itemize}
-    \item \textbf{Scalar drain (\texttt{win.get}):} In the dynamically configurable scalar drain mode, software drains each \(3 \times 3\) window into 32-bit general-purpose registers (GPRs) through three \texttt{win.get} instructions and runs scalar RISC-V kernel code.
-    \item \textbf{Window buffer with vector functional unit (\emph{WB + VecFU}):} To evaluate the dynamically configurable vector drain mode without fixed-function kernel accelerators, we attach a lightweight experimental 9-lane vector functional unit to the vector drain path of Figure~\ref{fig:piccolo_datapath_wb}.
+    \item \textbf{Scalar drain (\texttt{win.get}):} In scalar drain mode, software drains each \(3 \times 3\) window into 32-bit general-purpose registers (GPRs) through three \texttt{win.get} instructions and runs scalar RISC-V kernel code.
+    \item \textbf{Window buffer with vector functional unit (\emph{WB + VecFU}):} To evaluate vector drain mode without fixed-function kernel accelerators, we attach a lightweight experimental 9-lane vector functional unit to the vector drain path of Figure~\ref{fig:piccolo_datapath_wb}.
     Custom instructions load a whole \(3 \times 3\) window into a vector register and perform general-purpose lane-wise dot products, reductions, comparisons, and lane reads.
     This experimental unit is used only for kernel evaluation and is not part of the baseline window-buffer-enabled Piccolo RTL.
     \item \textbf{Memory-fed vector functional unit (\emph{Mem-Fed VecFU}):} To isolate the window buffer's own gain, this baseline uses the exact same experimental vector instructions but fills the \(3 \times 3\) vector register directly from memory with scalar loads and lane-insert instructions, bypassing the window buffer.
@@ -66,7 +66,7 @@ Canny NMS         & 0.83$\times$ & \textbf{1.45$\times$} & \textbf{1.75$\times$}
 
 
 Table~\ref{tab:exp5_vision_kernels} summarizes the \(128 \times 128\) results.
-The \(16 \times 16\) runs follow the same trend closely (\(1.68\times\)--\(4.77\times\) drain-only and \(1.61\times\)--\(3.23\times\) end-to-end over \emph{Mem-Fed VecFU}), showing that the speedup holds once the frame exceeds the 4~KiB L1 data cache.
+The \(16 \times 16\) runs follow the same trend closely (\(1.68\times\)--\(4.77\times\) drain-only and \(1.61\times\)--\(3.23\times\) end-to-end over \emph{Mem-Fed VecFU}), showing that the speedup holds once the frame exceeds the 4~KB L1 data cache.
 Four conclusions emerge:
 
 \begin{enumerate}
@@ -134,13 +134,13 @@ When \(P < K\), as at \(P = 4\) and \(K = 5\), the buffer spends one initial swe
 
 To evaluate how the window buffer's hardware area and on-chip memory scale with window size \(K\) and parallelism \(P\), we compare FPGA synthesis results against the row-major reference window buffer~\cite{stitt2018window}.
 For the area measurements, we take the window buffer integrated into Piccolo and create a separate version for each pair of \(K\) and \(P\). In each version, \(K\) and \(P\) are fixed, and the storage and datapath are sized for that pair alone.
-Table~\ref{tab:combined} reports LUT and FF usage for \(K \in \{3, 5, 7, 9\}\) and \(P \in \{4, 16, 64, 256\}\), together with the ratio \(\text{Ours}/\text{Ref}\), where values below \(1.00\) indicate lower resource usage than the reference.
+Table~\ref{tab:combined} reports LUT and FF usage for \(K \in \{3, 5, 7, 9\}\) and \(P \in \{4, 16, 64, 256\}\), together with the reduction \(\text{Ref}/\text{Ours}\). Values above \(1.00\) indicate lower resource usage than the reference.
 Table~\ref{tab:bram_saving} compares on-chip BRAM usage at the same points, and Table~\ref{tab:freq_scaling} reports post-place-and-route maximum clock frequency across \(P = 1\) through \(512\).
 Consistent with Section~\ref{subsec:storage_organization}, these standalone FPGA synthesis measurements evaluate the window buffer assuming that input already arrives in hybrid traversal order.
 
 \begin{table}[htbp]\footnotesize
 \centering
-\caption{Lookup table (LUT) and flip-flop (FF) usage across window sizes \(K \times K\) and parallelism factors \(P\). Reference values are taken from Table~1(b) of Stitt et al.~\cite{stitt2018window}, measured on an Arria 10 GX1150 FPGA with a maximum image size of \(2048 \times 2048\). Our values are post-synthesis results from Vivado 2027.1 on a Virtex UltraScale+ VU9P FPGA for an image width of 2048 and 8-bit elements. Ratios below \(1.00\) indicate lower logic usage in our design.}
+\caption{Lookup table (LUT) and flip-flop (FF) usage across window sizes \(K \times K\) and parallelism factors \(P\). Reference values are taken from Table~1(b) of Stitt et al.~\cite{stitt2018window}, measured on an Arria 10 GX1150 FPGA with a maximum image size of \(2048 \times 2048\). Our values are post-synthesis results from Vivado 2027.1 on a Virtex UltraScale+ VU9P FPGA for an image width of 2048 and 8-bit elements. The reduction is the reference count divided by ours. Values above \(1.00\) indicate lower logic usage in our design.}
 \label{tab:combined}
 \setlength{\tabcolsep}{4pt}
 \begin{tabular}{@{}r*{8}{r}@{}}
@@ -163,20 +163,20 @@ Consistent with Section~\ref{subsec:storage_organization}, these standalone FPGA
 64 & 297 & 2{,}125 & 296 & 3{,}260 & 298 & 4{,}460 & 304 & 5{,}725 \\
 256 & 1{,}081 & 8{,}281 & 1{,}080 & 12{,}488 & 1{,}083 & 16{,}760 & 1{,}084 & 21{,}097 \\
 \midrule
-\multicolumn{9}{c}{\textbf{Relative Ratio (Ours / Ref)}} \\
+\multicolumn{9}{c}{\textbf{Reduction (Ref / Ours)}} \\
 \midrule
-4 & 0.09 & 0.20 & 0.06 & 0.28 & 0.10 & 0.32 & 0.04 & 0.39 \\
-16 & 0.07 & 0.19 & 0.05 & 0.23 & 0.04 & 0.26 & 0.03 & 0.30 \\
-64 & 0.06 & 0.18 & 0.05 & 0.20 & 0.04 & 0.22 & 0.03 & 0.23 \\
-256 & 0.05 & 0.16 & 0.04 & 0.18 & 0.03 & 0.20 & 0.03 & 0.21 \\
+4 & 10.57\(\times\) & 4.93\(\times\) & 16.59\(\times\) & 3.62\(\times\) & 10.38\(\times\) & 3.16\(\times\) & 23.85\(\times\) & 2.58\(\times\) \\
+16 & 13.65\(\times\) & 5.16\(\times\) & 19.06\(\times\) & 4.32\(\times\) & 24.17\(\times\) & 3.78\(\times\) & 29.70\(\times\) & 3.38\(\times\) \\
+64 & 16.25\(\times\) & 5.63\(\times\) & 21.17\(\times\) & 4.94\(\times\) & 25.88\(\times\) & 4.55\(\times\) & 30.32\(\times\) & 4.27\(\times\) \\
+256 & 19.15\(\times\) & 6.17\(\times\) & 24.32\(\times\) & 5.42\(\times\) & 29.18\(\times\) & 5.01\(\times\) & 34.19\(\times\) & 4.75\(\times\) \\
 \bottomrule
 \end{tabular}
 \end{table}
 
 
-Our window buffer uses fewer LUTs and FFs than the reference at every point in Table~\ref{tab:combined}. The LUT ratio ranges from \(0.03\) to \(0.10\), and the FF ratio ranges from \(0.16\) to \(0.39\).
+Our window buffer uses fewer LUTs and FFs than the reference at every point in Table~\ref{tab:combined}. The LUT reduction ranges from \(10.38\times\) to \(34.19\times\), and the FF reduction ranges from \(2.58\times\) to \(6.17\times\).
 
-As \(P\) grows, our LUT and FF counts grow, but more slowly than those of the reference. From \(P = 4\) to \(P = 256\), our LUT count grows by \(11\times\) to \(23\times\), while the reference grows by \(29\times\) to \(37\times\). The LUT ratio therefore falls as \(P\) increases: for \(3 \times 3\) windows, it drops from \(0.09\) at \(P = 4\) to \(0.05\) at \(P = 256\). The FF ratio falls in the same way.
+As \(P\) grows, our LUT and FF counts grow, but more slowly than those of the reference. From \(P = 4\) to \(P = 256\), our LUT count grows by \(11\times\) to \(23\times\), while the reference grows by \(29\times\) to \(37\times\). The LUT reduction therefore grows with \(P\). For \(3 \times 3\) windows, it rises from \(10.57\times\) at \(P = 4\) to \(19.15\times\) at \(P = 256\). The FF reduction grows in the same way.
 
 As \(K\) grows, the FF count rises, because each window holds more elements. For \(P = 16\) and above, the LUT count hardly changes with \(K\). It stays between 101 and 103 at \(P = 16\), between 296 and 304 at \(P = 64\), and between 1{,}080 and 1{,}084 at \(P = 256\). At \(P = 4\), the LUT count is less regular (46 to 96). For \(5 \times 5\) and \(9 \times 9\), the overlap is a multiple of \(P\) rows, so no selection between sweeps is needed. The \(7 \times 7\) case needs a wider selection over more fill sweeps.
 

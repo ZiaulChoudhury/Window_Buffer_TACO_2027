@@ -34,7 +34,7 @@ Packing and the output drain lie outside \(C_{\text{dstart}}\).
 \label{subsec:host_drain}
 
 The window buffer produces up to \(P\) whole windows in one output beat.
-Consistent with Section~\ref{sec:cpu_integration}, draining is dynamically configurable between scalar drain mode and vector drain mode.
+Consistent with Section~\ref{sec:cpu_integration}, the drain mode is chosen at build time as either scalar or vector.
 In scalar drain mode, the window buffer serializes each output beat through the scalar drain queue, and scalar software pops 32-bit words into a processor register with \texttt{win.get} (taking \(C_{\text{drain}}\) cycles for the serialized drain).
 In vector drain mode, a tightly coupled custom functional unit drains all \(P\) whole windows of an output beat directly in one cycle, reducing the drain latency by a factor of \(P\) to \(C_{\text{drain}}/P\) cycles.
 One frame's window-buffer work under vector drain is therefore
