@@ -1,56 +1,38 @@
 \section{Related Work}
 \label{sec:related}
 
-A window buffer keeps the input values that later windows reuse, and it forms those windows before they reach the computation. Prior work places this buffer in different settings. We begin with standalone spatial accelerators, and then move toward designs that sit closer to a processor. Table~\ref{tab:related_classes} compares these classes.
+We begin with standalone spatial accelerators and then move toward designs that sit closer to a processor. For each class, we note how often an interior element is read from nearby memory during steady operation.
 
 \subsection{Standalone FPGA and Spatial-Accelerator Line and Window Buffers}
 \label{sec:related:fpga}
 
-In this setting, a window buffer is a line buffer that holds the previous rows of a streamed image, so that each new element can complete a window.
-
-Bailey shows that a \(K \times K\) filter needs \(K-1\) full row buffers~\cite{bailey2011embedded}.
-Stitt et al.\ store complete rows and replicate the window pipeline, so the number of memory banks grows with the number of windows formed per cycle~\cite{stitt2016parallel,stitt2018window}.
-SWIM spreads window formation across FPGA block memories, and its memory use grows with the window height~\cite{wong2017swim}.
-D-SWIM changes the image size at run time, but it still stores full-width lines~\cite{shi2019}.
-Kyriakos et al.\ form windows with one shift register per image row~\cite{kyriakos2022}.
-AoCStream keeps the \(K-1\) rows of each convolution, and its storage grows with the image width~\cite{kang2022,kang2023sensors}.
-SODA minimizes reuse-buffer capacity for parallel stencil computations on FPGAs, but it splits that storage into up to \(P(K-1)\) narrow buffers so the buffer and bank count still grows with \(P\)~\cite{chi2018soda}. Chi and Cong reduce repeated stencil computation, while the buffer underneath remains a conventional line buffer~\cite{chi2020}.
+Standalone FPGA designs store recent rows or lines of an input image to form windows~\cite{bailey2011embedded,wong2017swim,shi2019,kyriakos2022,kang2022,kang2023sensors,chi2020,mayer2024,flowpix2023}.
+Stitt et al.\ store complete rows and replicate the window pipeline, so more windows per cycle require more memory banks~\cite{stitt2016parallel,stitt2018window}.
+SODA minimizes reuse-buffer capacity for parallel stencil computations on FPGAs, but it splits that storage into up to \(P(K-1)\) narrow buffers so the buffer and bank count still grows with \(P\)~\cite{chi2018soda}.
 SASA extends SODA for FPGAs with high-bandwidth memory by balancing on-chip buffering against off-chip bandwidth and coalescing distributed buffers into \(K-1\) row-shaped buffers, yet its bank count still grows with \(P\) once \(P \cdot d\) exceeds one bank's width~\cite{tian2023}.
 ImaGen packs multiple row-major line buffers from different pipeline stages into shared memory blocks to reduce under-utilization, whereas our hybrid layout avoids wide, shallow banks within each stage~\cite{ujjainkar2023}.
 Unified Buffer provides compiler-managed memory for multi-dimensional data on spatial accelerators, rather than a narrow, \(P\)-independent bank organization attached to a CPU datapath~\cite{liu2023unified}.
-Mayer et al.\ tile FPGA stencils and fill stencil-specific buffers with wide bursts~\cite{mayer2024}.
-FlowPix maps image pipelines onto an FPGA and forms windows from stored rows~\cite{flowpix2023}. Our window buffer complements FlowPix by also serving a general-purpose processor.
 
 \paragraph{Where we differ.}
-Although these designs differ in how they partition on-chip storage---from \(K-1\) full row buffers to SODA's capacity-minimal split across \(P(K-1)\) narrow buffers---their bank or buffer count still grows with \(P\). SODA's capacity optimality assumes a fixed traversal order. Hybrid column--row traversal departs from that order. It keeps the \(K-1\) overlapping elements of each column in one deep memory, so our bank count stays independent of \(P\). The same buffer can also sit beside a processor, rather than only inside a spatial accelerator.
+Classic line buffers read each interior element about once, but their bank count grows linearly with \(P\); ours uses one deep memory.
+SODA's capacity optimality assumes a fixed traversal order.
+Hybrid column--row traversal departs from that order.
 
 \subsection{CPU Instruction-Set Stream Extensions}
 \label{sec:related:isa}
 
-Closer to the processor, the related mechanism is a stream of addresses. There is no buffer that keeps the overlap between windows.
-
-Smith splits operand access from execution and connects the two through queues~\cite{smith1982dae}.
-Stream Semantic Registers map regular sequences of addresses onto registers, and they remove explicit loads from dense loops~\cite{schuiki2021ssr}.
-Snitch pairs a small control core with this streamer~\cite{zaruba2021snitch}.
-Later extensions add sparse and indirect streams~\cite{scheffler2023sssr}.
-SARIS maps stencil addresses onto those indirect streams~\cite{scheffler2024saris}.
-DX100 reorders and combines bulk indirect accesses~\cite{khadem2025dx100}.
+Decoupled-access designs and CPU stream extensions generate sequences of addresses for a core, covering regular, sparse, and indirect accesses~\cite{smith1982dae,schuiki2021ssr,zaruba2021snitch,scheffler2023sssr,scheffler2024saris,khadem2025dx100}.
 
 \paragraph{Where we differ.}
-These streamers reduce the address work of one-dimensional streams, but they do not keep the overlap between rows, so the same elements are read again. Our window buffer keeps that overlap and delivers complete windows to the core.
+Streamers such as Snitch re-read an element up to \(K^{2}\) times and use storage independent of \(K\), but our buffer keeps the overlap between rows.
 
 \subsection{SIMD and Vector Software Line-Buffering}
 \label{sec:related:simd}
 
-In vector software, a window buffer is a set of vector registers that hold the rows later windows reuse.
-
-The RISC-V vector extension provides a wide register file for this purpose~\cite{riscvv2021}.
-Vicuna, Ara, Saturn, and Spatz are vector processors that can run this kind of schedule~\cite{platzer2021vicuna,cavalcante2020ara,zhao2024saturn,cavalcante2022spatz}.
-NEON, the Scalable Vector Extension, and AVX-512 support the same pattern on ARM and x86~\cite{arm2013neon,stephens2017sve,intel2024sdm,georganas2018anatomy}.
-The usual schedule keeps \(K\) rows in vector registers and uses slide or gather operations to align each window.
+Vector software on RISC-V, ARM, and x86 keeps \(K\) rows in vector registers and uses slide or gather operations to align each window~\cite{riscvv2021,platzer2021vicuna,cavalcante2020ara,zhao2024saturn,cavalcante2022spatz,arm2013neon,stephens2017sve,intel2024sdm,georganas2018anatomy}.
 
 \paragraph{Where we differ.}
-Software line buffers spend vector registers on the stored rows, and a scalar core has no such registers to spare. Our window buffer keeps the overlap in on-chip memory beside the core, so both scalar and vector cores can use it.
+Vector software re-reads edge data from L1 and needs more vector registers as \(K\) grows, whereas our buffer serves both scalar and vector cores.
 
 \subsection{Hardware Vector Instruction-Set Extensions for Sliding Windows}
 \label{sec:related:slidex}
@@ -58,116 +40,28 @@ Software line buffers spend vector registers on the stored rows, and a scalar co
 SLIDEX is a hardware vector instruction set extension that adds dedicated operand rotation to a vector pipeline for sliding-window processing~\cite{taranco2023slidex,taranco2024slidex}.
 
 \paragraph{Where we differ.}
-SLIDEX deliberately targets one-dimensional sliding windows in vector registers, so two-dimensional operations still require multiple instructions to accumulate across rows. Our window buffer retains two-dimensional overlap beside the L1 data cache and delivers complete \(K \times K\) windows to the processor.
+SLIDEX targets one-dimensional windows, re-reads rows for two-dimensional ones, and uses storage tied to vector register length, whereas our buffer delivers complete \(K \times K\) windows.
 
-\subsection{Tightly Coupled RISC-V Coprocessors and Systolic Multiply--Accumulate Accelerators}
+\subsection{Tightly Coupled Coprocessors and Systolic Accelerators}
 \label{sec:related:mac}
 
-Beside a processor core, the nearby storage is often a scratchpad that feeds a multiply--accumulate array, and window formation is tied to that array.
-
-The Convolution Engine adds specialized convolution support to a processor to balance efficiency and flexibility~\cite{qadeer2013convolution}.
-Gemmini generates a systolic array with a scratchpad and a data-movement engine~\cite{genc2021gemmini}.
-ProCon-V attaches a systolic convolution engine to a RISC-V core and arranges windows into a matrix in hardware~\cite{kamaleldin2026proconv}. SPOTS similarly pairs this kind of hardware with a systolic matrix-multiplication array for sparse convolutional neural networks~\cite{soltaniyeh2022spots}.
-POSIT-FMA-CNN adds instructions that fuse multiply--accumulate, activation, and pooling~\cite{kumari2026posit}.
-The Rocket Custom Coprocessor interface and the Core-V eXtension Interface standardise how such a unit attaches to a core~\cite{asanovic2016rocket,openhw2024cvxif}.
+The Convolution Engine, Gemmini, ProCon-V, SPOTS, and POSIT-FMA-CNN add convolution or multiply--accumulate hardware beside a processor~\cite{qadeer2013convolution,genc2021gemmini,kamaleldin2026proconv,soltaniyeh2022spots,kumari2026posit}.
+Standard coprocessor interfaces define how such units attach to a core~\cite{asanovic2016rocket,openhw2024cvxif}.
 
 \paragraph{Where we differ.}
-These units reuse data inside a multiply--accumulate datapath, so kernels that are not multiply--accumulate do not benefit. Our window buffer only forms windows and leaves the arithmetic to the core, so the same windows serve convolution, filtering, and other sliding-window kernels.
+These multiply--accumulate units read from a scratchpad or memory and use storage weakly tied to \(P\); our buffer serves any kernel.
 
 \subsection{Cache-Locality Transformations, Software Tiling, and On-Chip Reuse Buffers}
 \label{sec:related:cache}
 
-In the cache hierarchy, reuse is handled by the cache or by a software tile, and the program still forms the windows.
-
-The \texttt{im2col} transform turns a convolution into a matrix product by copying each input once per filter tap, which enlarges the working set by about \(K^{2}\)~\cite{chellapilla2006im2col}.
-YaConv packs each image element once to reduce that expansion~\cite{korostelev2023yaconv}.
-Direct convolution with cache tiling avoids a full \texttt{im2col} expansion, but software still walks the neighbourhood~\cite{ferrari2023sconv}.
-Studies of stencil codes show that misses and prefetch matter as much as cache size~\cite{kamil2005stencil,datta2009stencil}.
-Casper places stencil units next to the last-level cache~\cite{denzler2023casper}.
-Buffets stage explicit tiles, but they do not assemble \(K \times K\) windows~\cite{pellauer2019buffets}.
+The \texttt{im2col} transform copies each input once per filter tap, while YaConv and tiled direct convolution reduce this copying~\cite{chellapilla2006im2col,korostelev2023yaconv,ferrari2023sconv}.
+Other work studies stencil cache misses, places stencil units near the cache, or stages data in explicit tiles~\cite{kamil2005stencil,datta2009stencil,denzler2023casper,pellauer2019buffets}.
 
 \paragraph{Where we differ.}
-These methods improve locality, but the core still forms the windows and still reloads overlapping elements. Our window buffer reads each strip once and delivers complete windows.
+These methods still make redundant L1 loads, and their storage grows with tile shape, but our buffer delivers complete windows.
 
 \subsection{Summary Comparison}
 \label{sec:related:summary}
 
-Table~\ref{tab:related_classes} compares these classes. Each earlier class keeps one part of the problem: stored overlap, cheaper addressing, vector staging, datapath reuse, or cache locality. Our window buffer keeps the overlap beside the core, reads each strip once, and leaves the arithmetic to the core.
-
-\begin{table}[H]
-\centering
-\caption{Qualitative comparison of seven architectural classes for 2D sliding-window formation.
-\(P\) is the number of windows delivered per cycle and \(K\) is the window dimension.
-Reads per element is how often one interior element is read from nearby memory during steady operation.}
-\label{tab:related_classes}
-\setlength{\tabcolsep}{2.2pt}
-\renewcommand{\arraystretch}{1.15}
-\footnotesize
-\begin{tabular}{@{}p{2.35cm}p{1.70cm}p{1.75cm}p{1.60cm}p{1.55cm}p{1.65cm}p{2.30cm}@{}}
-\toprule
-\textbf{Class} &
-\textbf{Placement} &
-\textbf{Stores 2D overlap} &
-\textbf{Reads per Element} &
-\textbf{Any kernel} &
-\textbf{Scaling with \(P\)} &
-\textbf{This work} \\
-\midrule
-Classic FPGA line buffers
-& Spatial FPGA fabric
-& Yes: \(K{-}1\) full rows
-& About \(1\times\) with line buffers
-& Often fused to datapath
-& Linear in \(P\)
-& \(P\)-independent bank count at the CPU L1 boundary \\
-\addlinespace
-1D instruction-set streamers (Snitch)
-& Core streamer at L1
-& No; stateless across rows
-& Up to \(K^{2}\) re-reads
-& Yes
-& Independent of 2D \(K\)
-& Stateful overlap and \(1\times\) strip intake \\
-\addlinespace
-Vector software line buffers
-& Vector register file
-& Software \(K\) live rows
-& Edge data re-read from L1
-& Yes
-& More vector registers as \(K\) grows
-& Overlap kept in local memory rather than vector registers \\
-\addlinespace
-1D hardware vector instruction set (SLIDEX)
-& Vector pipeline stage
-& 1D register rotation
-& Row re-reads for 2D
-& Yes
-& Vector register length
-& 2D overlap beside L1; serves scalar and vector cores \\
-\addlinespace
-Systolic / multiply--add coprocessors (Gemmini)
-& Array plus large scratchpad
-& Reuse only inside the multiply--add array
-& Scratchpad or memory traffic
-& No; built around multiply--add
-& Weakly tied to \(P\)
-& Kernel-agnostic windows; core-sized storage \\
-\addlinespace
-Software tiling and reuse buffers
-& Cache, DRAM, or scratchpad
-& Software tiles or staging
-& Redundant L1 loads remain
-& Yes
-& Grows with tile shape
-& Native \(K \times K\) windows; no matrix copy \\
-\addlinespace
-\textbf{This work}: window buffer
-& Near-core L1; banked local memory
-& Yes: \(K{-}1\) per column
-& \(1\times\) strip intake
-& Yes
-& Near-constant in \(P\)
-& Stateful 2D overlap in one deep memory; kernel-agnostic \\
-\bottomrule
-\end{tabular}
-\end{table}
+Each earlier class addresses only part of the problem.
+Our window buffer reads each strip once, and its bank count stays near-constant as \(P\) grows. It keeps the overlap beside the core and leaves the arithmetic to the core.
