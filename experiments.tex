@@ -14,7 +14,7 @@ Finally, we report FPGA logic area, on-chip memory, and clock-frequency scaling 
 
 \paragraph{Processor-Integration Platform.}
 All processor-integrated experiments run in cycle-accurate Verilator~\cite{snyder2024verilator} RTL simulation of the window-buffer-enabled Piccolo \texttt{RV32ACIMU} core~\cite{bluespec2018piccolo} described in Section~\ref{sec:cpu_integration}.
-Bare-metal RISC-V test programs are compiled with \texttt{-O2} for the four-frame ping-pong and single-frame measurements and with \texttt{-O3} for the two-dimensional vision kernel baselines.
+Bare-metal RISC-V test programs are compiled with \texttt{-O3} for the two-dimensional vision kernel baselines.
 Execution times are measured using the RISC-V hardware cycle counter (\texttt{rdcycle}) around each timed region, with no console I/O inside the timed window.
 Internal window-buffer active and idle cycles are read through \texttt{win.stat}.
 All timed runs start from a cold 4~KB L1 data cache, scrubbed with a 64~KB volatile pass immediately before measurement.
@@ -28,11 +28,10 @@ All resource counts are post-synthesis, while maximum clock frequency is measure
 We compare these resources against the row-major reference window buffer~\cite{stitt2018window}, taking the reference LUT, FF, and BRAM values directly from Table~1(b) of that work.
 We also estimate whole-core power after place-and-route on the VU9P.
 
-\subsection{End-to-End 2D Vision Kernel Evaluation}
+\subsection{End-to-End Kernel Evaluation}
 \label{subsec:exp5_vision_kernels}
 
 To evaluate complete software workloads beyond the unit-weight sum in Section~\ref{subsec:host_experiment}, we benchmark six representative \(3 \times 3\) two-dimensional vision kernels---Median, Census/local binary pattern (LBP), Erosion, Gaussian, Sobel, and Canny non-maximum suppression (NMS)---on the window-buffer-enabled Piccolo core at \(16 \times 16\) and \(128 \times 128\) with \(P = 8\) and a cold L1 data cache.
-All runs are verified bit-exact against an \texttt{-O3} scalar RISC-V baseline.
 
 To separate the benefit of the window buffer from that of a wide consumer, we evaluate three configurations on top of Figure~\ref{fig:piccolo_datapath_wb}:
 \begin{itemize}
@@ -129,7 +128,7 @@ Across all runs in Table~\ref{tab:pipeline_efficiency_summary}, total cycles exc
 A larger \(P\) finishes the frame in fewer cycles, so this 26-cycle overhead takes a larger share and efficiency dips slightly from \(P = 8\) to \(P = 16\).
 When \(P < K\), as at \(P = 4\) and \(K = 5\), the buffer spends one initial sweep only storing data, which lowers efficiency to 93.26\%.
 
-\subsection{Hardware Area, Frequency, and On-Chip Memory Scaling}
+\subsection{Area, Power, Frequency, and On-Chip Memory Scaling}
 \label{subsec:exp_area}
 
 We compare our hardware area and on-chip memory with those of the row-major reference window buffer~\cite{stitt2018window} across window sizes \(K\) and parallelism factors \(P\). We did not re-implement any baseline. The reference values are as published by Stitt et al.\ for an Arria 10 GX1150 FPGA, whereas our comparison with SODA and SASA in Table~\ref{tab:soda_sasa_comparison} is analytic.

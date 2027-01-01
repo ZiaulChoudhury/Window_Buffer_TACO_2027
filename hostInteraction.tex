@@ -5,7 +5,6 @@ This section describes how software executing on the processor drives the window
 For each frame, scalar software packs the image, starts the window buffer, waits for the window buffer to finish, and drains the results.
 The subsections below define those steps, the two buffers that overlap packing with window-buffer work, and the cost of that overlap across \(N\) frames, where \(N\) is the number of frames in the schedule.
 
-\paragraph{Frame scheduling.}
 All scalar software is hand-written in C and compiled for bare-metal 32-bit RISC-V with an unmodified LLVM/Clang toolchain at \texttt{-O2}.
 Thin inline-assembly wrappers emit the four window instructions with no compiler changes, and the hardware overlaps the window-buffer work with later instructions.
 
@@ -18,7 +17,7 @@ Packing gathers the pixels down one column of a band and places them side by sid
 Software writes the beats in the order the window buffer will stream them: band by band, then column by column, then beat by beat within a column.
 For 8-bit pixels, one 64-bit beat holds up to eight consecutive pixels of that column.
 When a band is taller than one beat, the remaining pixels of the same column occupy the following beats.
-We write \(C_{\text{prep}}\) for the processor cycles needed to pack one frame.
+We use \(C_{\text{prep}}\) for the processor cycles needed to pack one frame.
 
 \subsection{Starting the Window Buffer}
 \label{subsec:host_start}
@@ -79,17 +78,7 @@ The quantity \(O_N\) adds, for each overlapped pair, the shorter of those two in
 That sum is the work hidden by running packing and the window buffer together.
 The speedup \(S_N\) compares \(N\) software frames with the overlapped window-buffer schedule.
 
-Figure~\ref{fig:host_timeline} walks through \(N = 4\) as an example.
-Software packs frame~1 into \(B_0\) and starts the window buffer on \(B_0\).
-While the window-buffer work \(F_1\) proceeds on \(B_0\), including the drain of frame~1, the processor packs frame~2 into \(B_1\).
-After \(F_1\) completes, software issues \texttt{win.cfg} and starts the window buffer on \(B_1\).
-While \(F_2\) proceeds on \(B_1\), including the drain of frame~2, the processor packs frame~3 into \(B_0\).
-After \(F_2\) completes, software reconfigures the window buffer and starts it on \(B_0\).
-While \(F_3\) proceeds on \(B_0\), including the drain of frame~3, the processor packs frame~4 into \(B_1\).
-After \(F_3\) completes, software starts the window buffer on \(B_1\) for frame~4.
-Frame~4 then completes as \(F_4\), and no later frame is packed.
-The four frames therefore use \(B_0\), \(B_1\), \(B_0\), and \(B_1\).
-The corresponding cost is
+Figure~\ref{fig:host_timeline} walks through \(N = 4\) as an example. Software issues \texttt{win.cfg} and starts the window buffer on a frame. The corresponding cost is
 \begin{equation}
 \label{eq:t4}
 T_4 = C_{\text{prep},1} + \max(F_1, C_{\text{prep},2}) + \max(F_2, C_{\text{prep},3}) + \max(F_3, C_{\text{prep},4}) + F_4.
@@ -154,8 +143,6 @@ The packing time \(C_{\text{prep}}\), window-formation time \(C_{\text{dstart}}\
 The vector drain term \(C_{\text{drain}}/P\) in Equation~\eqref{eq:frame_work} is an estimate obtained by dividing the measured scalar drain time by \(P\).
 Section~\ref{subsec:exp5_vision_kernels} evaluates a vector consumer directly in simulation.
 Table~\ref{tab:host_pingpong} reports \(T_4\), \(C_{\text{sw}}\), and \(S_4\) at \(P = 8\), and at \(P = 4\) and \(P = 16\) under the same cold four-frame schedule.
-The \(T_4\) values at \(16 \times 16\) are rounded from 9{,}054.25, 5{,}647.5, and 5{,}072.75 cycles at \(P = 4\), \(P = 8\), and \(P = 16\), respectively.
-The software baseline \(C_{\text{sw}}\) varies by 1.4\% at \(16 \times 16\) and 2.2\% at \(128 \times 128\) across \(P\) because the reference walks windows in the same band-column order (band height \(P\)) as the hardware so that output order matches for verification, which slightly changes band transitions and direct-mapped L1 data-cache access patterns.
 
 \begin{table}[ht]
 \centering
